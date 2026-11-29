@@ -105,8 +105,8 @@ async def main(
     item: Annotated[
         tuple[str, ...] | None, Parameter(help='"PROMPT=useful|rubbish[@GRASP_CM]", repeatable.')
     ] = None,
-    useful_bin: Annotated[str, Parameter(help="SAM 3 prompt for the useful bin.")] = "glass bowl",
-    rubbish_bin: Annotated[str, Parameter(help="SAM 3 prompt for the rubbish bin.")] = "colander",
+    useful_bin: Annotated[str, Parameter(help="SAM 3 prompt for the useful bin, or 'none'.")] = "glass bowl",
+    rubbish_bin: Annotated[str, Parameter(help="SAM 3 prompt for the rubbish bin, or 'none'.")] = "colander",
     criteria: Annotated[
         str, Parameter(help="Extra guidance for Gemini's useful/rubbish decision.")
     ] = "",
@@ -159,7 +159,8 @@ async def main(
         # Placeholder for --look-only without a calibration: image fractions, not metres.
         else TableCalibration(np.diag([0.001, 0.001, 1.0]), (1000, 1000)),
         items=item_types,
-        bin_prompts={"useful": useful_bin, "rubbish": rubbish_bin},
+        # "none" leaves a bin out: items of that category are then left on the table.
+        bin_prompts={c: b for c, b in (("useful", useful_bin), ("rubbish", rubbish_bin)) if b != "none"},
         item_threshold=item_threshold,
         debug_directory=run_directory,
     )

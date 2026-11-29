@@ -20,6 +20,9 @@ from hebbian_rua.client.station_types import CommandResult
 
 Orientation = GraspOrientation | QuaternionOrientation
 
+# How far short of a "limited" move's target the tool may stop and still count.
+LIMITED_TOLERANCE_METRES = 0.015
+
 
 def require(result: CommandResult, action: str) -> CommandResult:
     if not result.completed:
@@ -73,12 +76,19 @@ async def move(
     orientation: Orientation,
     speed: float,
     action: str,
+    arm: Arm | None = None,
 ) -> None:
     result = require(
         await moving_arm.move_to_pose(position, orientation, max_joint_speed=speed), action
     )
     if result.was_limited:
-        raise SkillFault(f"{action} was limited before the target: {result.detail}")
+        # Near the edge of the straight-down zone the station can stop a little short.
+        # Accept that when the tool really is close; anything more is a fault.
+        tool = (await arm.state()).tool if arm is not None else None
+        miss = math.dist(tool.position, position) if tool is not None else None
+        if miss is None or miss > LIMITED_TOLERANCE_METRES:
+            where = f" ({miss * 100:.1f} cm off)" if miss is not None else ""
+            raise SkillFault(f"{action} was limited before the target{where}: {result.detail}")
 
 
 async def park(arm: Arm, moving_arm: LeasedArm, speed: float) -> None:
@@ -133,13 +143,13 @@ async def pick_at(
     """
     require(await moving_arm.set_gripper(1.0), "Open the gripper")
     if transit is not None:
-        await move(moving_arm, transit[0], transit[1], speed, "Move high above the item")
-    await move(moving_arm, position_hover, orientation, speed, "Move above the item")
-    await move(moving_arm, position_grasp, orientation, slow_speed, "Descend")
+        await move(moving_arm, transit[0], transit[1], speed, "Move high above the item", arm)
+    await move(moving_arm, position_hover, orientation, speed, "Move above the item", arm)
+    await move(moving_arm, position_grasp, orientation, slow_speed, "Descend", arm)
     require(await moving_arm.set_gripper(grip), "Close the gripper")
-    await move(moving_arm, position_hover, orientation, slow_speed, "Lift")
+    await move(moving_arm, position_hover, orientation, slow_speed, "Lift", arm)
     if transit is not None:
-        await move(moving_arm, transit[0], transit[1], slow_speed, "Lift clear")
+        await move(moving_arm, transit[0], transit[1], slow_speed, "Lift clear", arm)
 
 
 async def put_down_at(
