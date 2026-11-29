@@ -185,7 +185,7 @@ async def main(
     holding_opening: Annotated[float, Parameter(help="Measured opening that means 'holding'.")] = 0.04,
     place_height_cm: Annotated[float, Parameter(help="Release height above the table.")] = 18.0,
     max_reach_cm: Annotated[float, Parameter(help="Ignore items farther than this.")] = 25.0,
-    speed: Annotated[float, Parameter(help="Joint speed for moves, rad/s.")] = 0.35,
+    speed: Annotated[float, Parameter(help="Joint speed for moves, rad/s (descents use half).")] = 0.8,
     server: Annotated[str | None, Parameter(help="Station URL.")] = None,
     requested_arm: Annotated[str | None, Parameter(name="--arm")] = None,
     max_steps: Annotated[int, Parameter(help="Executor step limit.")] = 80,
@@ -409,6 +409,7 @@ async def main(
         place_height=place_height_cm / 100,
         max_reach=max_reach_cm / 100,
         speed=speed,
+        slow_speed=speed / 2,
     )
     events = (run_directory / "events.jsonl").open("w")
 
