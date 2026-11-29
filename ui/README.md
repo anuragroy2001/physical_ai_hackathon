@@ -5,7 +5,7 @@ wrote, which node is running, and what the robot sees. Three tabs:
 
 | Page | Left | Right |
 |---|---|---|
-| **Sim** (`/sim`) | live camera of the running sim (click a thumbnail to switch), the harness frame with SAM 3 boxes in the corner | policy graph, following the live run |
+| **Sim** (`/sim`) | live camera of the running sim (click a thumbnail to switch), the harness frame with SAM 3 boxes in the corner; after the run, its recording with a seek bar | policy graph, following the live run or the recording |
 | **Real** (`/real`) | recording of a real-arm run, the harness frame in the corner | policy graph, following the video's clock |
 | **3D reconstruction** (`/recon`) | placeholder: `static/recon.html` | |
 
@@ -29,6 +29,12 @@ uv run python ../ui/gap_watch.py pick_gap.py "Put every tissue in the bowl."   #
 (time, thought summary, the graph), each step's start and end, camera frames, raw SAM 3 detections, the visual
 servo's trace and arm moves. Hooks are best effort: one that no longer fits is skipped with a warning. Options go
 before the script: `--no-thoughts` sends Gemini exactly what the harness sends, `--trace PATH` picks the file.
+
+Recording: with `sim_robot/tools/recorder.py` running on the same station, the Sim page switches to the run's
+recording when the run ends (**● live / ▶ recording** above the video). The graph then follows the video: drag the
+seek bar and it shows that moment. The recorder writes H.264 so browsers can play it, and puts `t0`, `fps` and
+`station` in `summary.json`; the server matches a trace to the recording on the same station with the most time
+overlap, and maps each video frame to the wall time it was taken (frames are not evenly spaced).
 
 Replay: the graph card's **replay** button plays a finished run back in about 45 s; `/sim?at=120` shows the run as
 it was 120 s in. `server.py --trace FILE` serves an older trace, `--run DIR` a `pick_gap` run directory without one.
