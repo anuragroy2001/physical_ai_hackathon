@@ -22,6 +22,11 @@ Default model is `gemini-4-carbon` (the hackathon model). Override with `GEMINI_
 See `uv run agent_quickstart.py --help` for camera/arm options.
 
 ## Real SO-101 arm
+```sh
+scripts/install_calibration.sh   # once per laptop
+scripts/real_station.sh          # station + wrist camera; snapshot: curl http://127.0.0.1:8792/cameras/wrist -o wrist.jpg
+uv run python hello_robot.py     # slow test move -> back to rest -> torque off
+```
 Follow the RUA [getting-started guide](https://github.com/Hebbian-Robotics/rua/blob/v0.1.11/docs/getting-started.md),
 then run `scripts/agent.sh --camera wrist "..."` against the real station.
 
