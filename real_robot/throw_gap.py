@@ -140,7 +140,14 @@ async def main(
     bin_prompt: Annotated[str, Parameter(help="SAM 3 text prompt for the bin.")] = "bin",
     ball_prompt: Annotated[
         str, Parameter(help="SAM 3 text prompt for a ball.")
-    ] = "tissue ball",
+    ] = "crumpled tissue",
+    look_joints: Annotated[
+        str | None,
+        Parameter(help='Look pose for --wrist-only as "shoulder_lift,elbow_flex,wrist_flex" rad.'),
+    ] = None,
+    initial_speed: Annotated[
+        float, Parameter(help="Swing speed of the first throw in --wrist-only, rad/s.")
+    ] = 1.4,
     scripted_landings: Annotated[
         str, Parameter(help="Verdicts for --perception scripted, in throw order.")
     ] = "short,long,in",
@@ -276,6 +283,11 @@ async def main(
                     run_directory=run_directory,
                     look_pose=wrist_only and perception == "sam3",
                 )
+                if wrist_only:
+                    context.speed = initial_speed
+                if look_joints is not None:
+                    lift, elbow, wrist = (float(v) for v in look_joints.split(","))
+                    context.look_pitch = (lift, elbow, wrist)
                 outcome = await run_graph(
                     policy, CATALOG, context, max_steps=max_steps, on_event=record
                 )
