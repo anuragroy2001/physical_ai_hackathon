@@ -21,13 +21,13 @@ the real arm runs on the sim unchanged, and the reverse. Nothing in the sim know
 
 ## 2. Scene: sim only, optional
 
-`sim_robot/episode.py` (stdlib only; work dir from `HEBBIAN_SIM_DIR`, default `/tmp/hebbian-station`): `reset_random(seed, balls)`, `reset(bowl, balls)`, `score()`, `state()`.
+`sim_robot/episode.py` (stdlib only; work dir from `HEBBIAN_SIM_DIR`, default `/tmp/hebbian-station`): `reset_random(seed, balls)`, `reset_sort(seed, tissues, blocks)` (two-bin scene), `reset(bowl, balls, bowl_2=None, blocks=None)`, `score()` (`in_bowl`, `balls`; two-bin scenes add `blocks_in_bowl_2`, `blocks`, `wrong_bowl`), `state()`.
 Or speak the socket directly: `/tmp/hebbian-station/scene.ctl.sock`, one JSON object per line:
 
 | Request | Reply |
 |---|---|
-| `{"op": "state"}` | `balls` [[x, y, z]...], `ball_radius`, `ball_size_m` [x, y, z] (mesh tissues), `bowl` {centre, radius, height, model}, `jaw`, `contacts`, `ext_camera` (K, R_wc, centre) |
-| `{"op": "reset", "bowl": [x, y], "balls": [[x, y], ...]}` | same as state, after placing |
+| `{"op": "state"}` | `balls` [[x, y, z]...], `ball_radius`, `ball_size_m` [x, y, z] (mesh tissues), `bowl` {centre, radius, height, model}, `blocks`, `block_size_m`, `bowl_2` (null without `--bowl-2-model`), `jaw`, `contacts`, `ext_camera` (K, R_wc, centre) |
+| `{"op": "reset", "bowl": [x, y], "balls": [[x, y], ...], "bowl_2": [x, y], "blocks": [[x, y], ...]}` | same as state, after placing (the last two optional) |
 
 Ground truth is for resetting and scoring only; a harness that reads it is not testing what the real arm can do.
 

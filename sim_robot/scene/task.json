@@ -49,6 +49,71 @@
   "bowl": [
    0.85,
    -0.4
+  ],
+  "blocks": [
+   [
+    0.98,
+    0.3
+   ],
+   [
+    0.98,
+    0.4
+   ],
+   [
+    0.98,
+    0.5
+   ]
+  ],
+  "bowl_2": [
+   0.85,
+   -0.6
+  ]
+ },
+ "layout_two_bowls": {
+  "_doc": "Two-bowl table sorting, as the team's sort_table.py task ('useful things in the yellow bowl, rubbish in the metal rubbish bin'): start the scene with --bowl-model metal --bowl-2-model plastic --blocks 1, so tissues (rubbish) score into `bowl` = metal bin on the arm's right and blocks (useful) into `bowl_2` = yellow bowl on its left (the real arm's taught useful bin is on the left, real_robot/taught_bins.json). Spread out as real_robot/README.md lays out the sorter: bins left and right 20-25 cm out, items 16-25 cm out within +-30 deg, kept out of 'keepout' (arm frame boxes, x/y metres). Polar about the base (r m, heading deg, + = left).",
+  "bowl": {
+   "r": [
+    0.2,
+    0.25
+   ],
+   "heading": [
+    -52,
+    -40
+   ]
+  },
+  "bowl_2": {
+   "r": [
+    0.2,
+    0.25
+   ],
+   "heading": [
+    40,
+    52
+   ]
+  },
+  "items": {
+   "r": [
+    0.16,
+    0.25
+   ],
+   "heading": [
+    -30,
+    30
+   ]
+  },
+  "clearance": 0.01,
+  "keepout": [
+   {
+    "x": [
+     0.0,
+     0.2
+    ],
+    "y": [
+     -0.05,
+     0.05
+    ],
+    "why": "the folded rest pose: the gripper lies on the table in front of the base (tool at x 0.16 m) and hides this strip from the overhead camera, as on the real arm"
+   }
   ]
  }
 }

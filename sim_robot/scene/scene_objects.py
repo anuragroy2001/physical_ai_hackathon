@@ -168,6 +168,7 @@ class MeshTissueBallParams:
     solref: str = "0.05 2.0"  # same soft, overdamped contact as the sphere (no bounce, jaw sinks in)
     solimp: str = "0.6 0.95 0.012 0.5 2"
     friction: str = "4.0 0.015 0.003"  # see SoftSphereParams
+    rgba: str = "1 1 1 1"  # material colour, multiplied into the scan's texture
 
 
 class MeshTissueBall(FreeBodyObject):
@@ -187,7 +188,7 @@ class MeshTissueBall(FreeBodyObject):
         s, n = self.p.scale, self.name
         return (f'<mesh name="{n}_mesh" file="{self.dir / "mesh.obj"}" scale="{s} {s} {s}" maxhullvert="64"/>'
                 f'<texture name="{n}_tex" type="2d" file="{self.dir / "texture.png"}"/>'
-                f'<material name="{n}_mat" texture="{n}_tex" specular="0.1"/>')
+                f'<material name="{n}_mat" texture="{n}_tex" rgba="{self.p.rgba}" specular="0.1"/>')
 
     def body_xml(self) -> str:
         p, n = self.p, self.name
@@ -257,6 +258,25 @@ class MeshBowl(FreeBodyObject):
 
 
 BALLS = {"soft_sphere": (SoftSphereTissueBall, SoftSphereParams), "sam3d": (MeshTissueBall, MeshTissueBallParams)}
+
+
+@dataclass
+class WoodenBlockParams(MeshTissueBallParams):
+    asset: str = "wooden_cube/20261129_142331_det1"  # SAM 3D scan of the wooden cube: 6.1 cm cube
+    scale: float = 0.49  # -> 3.0 cm: the real cube is 3 cm (user, 11-29; the scan came out at 6.1 cm)
+    mass: float = 0.016  # a 3 cm pine cube is ~16 g; not weighed
+    solref: str = "0.02 1.0"  # rigid: MuJoCo's default stiffness, critically damped
+    solimp: str = "0.9 0.95 0.001 0.5 2"
+    friction: str = "0.9 0.005 0.002"  # wood on TPU / print
+    # Light pine: the scan's texture came out near-white (206, 204, 201) and SAM 3 found no "wooden block" in it.
+    rgba: str = "1.0 0.80 0.55 1"
+
+
+class MeshBlock(MeshTissueBall):
+    """SAM 3D mesh of a rigid object (the wooden cube): textured visual, convex-hull collision, rigid contact."""
+
+
+BLOCKS = {"sam3d": (MeshBlock, WoodenBlockParams)}
 @dataclass
 class MetalBowlParams(MeshBowlParams):
     asset: str = "metal_bowl/20261129_115908_det0"  # scan 14.1 x 16.1 x 6.8 cm (slightly oval)

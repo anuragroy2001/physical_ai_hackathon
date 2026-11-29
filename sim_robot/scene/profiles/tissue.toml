@@ -1,5 +1,5 @@
 # Single simulated SO-101 for the tissue-ball scene: the team's sim/profiles/single.toml plus two gripper
-# settings (measured 2026-11-26/29 on RUA 0.1.7-0.1.11):
+# settings (force raised to 0.7 on 11-29, see below) (measured 2026-11-26/29 on RUA 0.1.7-0.1.11):
 # - force_fraction 0.1 (so101-common.toml) cannot open the simulated jaw against the table;
 # - with the station's 0.2 s contact dwell, a jaw that starts limp past closed moves < 0.03 rad before the
 #   dwell ends, so the station declares contact and never opens it.
@@ -8,5 +8,7 @@ extends = ["so101-sim-only-no-real-arm", "so101-soft-gripper-camera-assembly"]
 name = "so101-mujoco-tissue"
 
 [gripper]
-force_fraction = 0.3
+# 0.5 (was 0.3): at 0.3 the jaw stopped on first contact with the soft tissue (0.69 rad) and lifted without it
+# (sort_table run, 11-29); 0.7 squashed the tissue until the jaw closed fully. 0.5: tissue and 3 cm block 3/3.
+force_fraction = 0.5
 contact_dwell_seconds = 0.6

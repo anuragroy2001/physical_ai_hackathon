@@ -1,0 +1,65 @@
+{
+  "start": "locate_bins",
+  "nodes": {
+    "locate_bins": {
+      "skill": "locate_bins",
+      "params": {},
+      "on": {
+        "found": "find_next",
+        "not_found": "fail_no_bins"
+      }
+    },
+    "find_next": {
+      "skill": "find_item",
+      "params": {},
+      "on": {
+        "found": "pick_target",
+        "none_left": "done_tidy"
+      }
+    },
+    "pick_target": {
+      "skill": "pick_item",
+      "params": {
+        "max_attempts": 12
+      },
+      "on": {
+        "holding": "place_target",
+        "missed": "find_next",
+        "unreachable": "find_next",
+        "exhausted": "fail_exhausted"
+      }
+    },
+    "place_target": {
+      "skill": "place_item",
+      "params": {},
+      "on": {
+        "placed": "check_bin",
+        "unreachable": "fail_bin_unreachable"
+      }
+    },
+    "check_bin": {
+      "skill": "verify_sorted",
+      "params": {},
+      "on": {
+        "confirmed": "find_next",
+        "rejected": "find_next"
+      }
+    },
+    "done_tidy": {
+      "end": "success",
+      "reason": "All reachable items have been sorted into the bins."
+    },
+    "fail_no_bins": {
+      "end": "failure",
+      "reason": "Could not locate both target bins."
+    },
+    "fail_exhausted": {
+      "end": "failure",
+      "reason": "Pick attempts exhausted before finishing the table."
+    },
+    "fail_bin_unreachable": {
+      "end": "failure",
+      "reason": "Target bin could not be reached while holding an item."
+    }
+  }
+}
