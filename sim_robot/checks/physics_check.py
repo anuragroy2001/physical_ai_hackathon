@@ -47,18 +47,23 @@ async def settle(seconds=1.0, every=0.05):
 async def release_pose(arm, x, y):
     """Highest exact pose over (x, y): straight down tops out ~8 cm, too low to clear a 6.4 cm rim with a tissue
     hanging 2.6 cm below the tool point; tilting the gripper 30-60 deg outward reaches ~15 cm, but only within
-    ~5 cm of the base's centreline (sim scan 11-29). Searches tilt x jaw yaw x height."""
+    the reach band (sim scan 11-29). Searches tilt x jaw yaw (relative to the heading) x height."""
     rad = math.atan2(y, x)
     for z in (0.15, 0.13, 0.11, 0.10):
         for deg in (30, 45, 60, 15):
             t = math.radians(deg)
             a = [math.sin(t) * math.cos(rad), math.sin(t) * math.sin(rad), -math.cos(t)]
-            for yd in range(0, 360, 15):
-                o = GraspOrientation(approach=a, jaw_yaw_radians=math.radians(yd))
+            # A tilted gripper on the 5-joint arm has one feasible jaw yaw per heading, which turns with the base:
+            # search a 5-degree grid relative to the heading, or every heading off the grid fails (11-29: only
+            # bowls straight ahead were "reachable").
+            for yd in range(0, 360, 5):
+                o = GraspOrientation(approach=a, jaw_yaw_radians=math.radians(yd) + rad)
                 r = await arm.preview_pose([x, y, z], o)
                 pose = getattr(r, "outcome", None) and r.outcome.pose
-                if pose is not None and pose.position_error_meters < 0.003 and pose.orientation_error_radians < 0.05:
-                    return [x, y, z], o, deg, yd
+                # Off the line straight ahead, the 5-joint arm misses an exactly radial tilt by a few degrees
+                # (0.07-0.09 rad at 30-40 deg headings, position still within 1 mm); a drop only needs the position.
+                if pose is not None and pose.position_error_meters < 0.003 and pose.orientation_error_radians < 0.15:
+                    return [x, y, z], o, deg, (yd + round(math.degrees(rad))) % 360
     return None
 
 

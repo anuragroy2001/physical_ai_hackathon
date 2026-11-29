@@ -38,9 +38,12 @@ def state(work_directory: Path = WORK_DIRECTORY) -> dict:
     return request({"op": "state"}, work_directory)
 
 
-def reset(bowl: list[float], balls: list[list[float]], work_directory: Path = WORK_DIRECTORY) -> dict:
-    """Place the bowl and these balls (x, y in metres); extra balls in the scene are parked off the table."""
-    return request({"op": "reset", "bowl": bowl, "balls": balls}, work_directory)
+def reset(bowl: list[float], balls: list[list[float]], work_directory: Path = WORK_DIRECTORY, *,
+          bowl_2: list[float] | None = None, blocks: list[list[float]] | None = None) -> dict:
+    """Place the bowl and these balls (x, y in metres); extra balls in the scene are parked off the table.
+    Two-bowl scenes: bowl_2 and blocks likewise (unlisted ones parked)."""
+    return request({"op": "reset", "bowl": bowl, "balls": balls, "bowl_2": bowl_2, "blocks": blocks or []},
+                   work_directory)
 
 
 TASK_FILE = Path(__file__).resolve().parent / "scene" / "task.json"
@@ -70,8 +73,58 @@ def reset_random(seed: int | None = None, balls: int = 3, work_directory: Path =
             balls -= 1
 
 
+def _polar(rng: random.Random, spec: dict) -> list[float]:
+    r, h = rng.uniform(*spec["r"]), math.radians(rng.uniform(*spec["heading"]))
+    return [r * math.cos(h), r * math.sin(h)]
+
+
+def reset_sort(seed: int | None = None, tissues: int = 2, blocks: int = 1,
+               work_directory: Path = WORK_DIRECTORY) -> dict:
+    """Random two-bowl layout from scene/task.json ('layout_two_bowls'): the tissue bowl and bowl_2 on either side,
+    tissues and blocks between them, all clear of each other by their own sizes plus 'clearance'. Needs a scene
+    started with --bowl-2-model and --blocks."""
+    rng = random.Random(seed)
+    lay = json.loads(TASK_FILE.read_text())["layout_two_bowls"]
+    st = state(work_directory)
+    if st.get("bowl_2") is None:
+        raise RuntimeError("this scene has no bowl_2: start it with --bowl-2-model metal --blocks 1")
+    c = lay["clearance"]
+    ball_r = st.get("ball_radius", 0.015)
+    block_r = max(st["block_size_m"][:2]) / 2 * math.sqrt(2) if st.get("block_size_m") else 0.03
+    for _ in range(1000):
+        bowl, bowl_2 = _polar(rng, lay["bowl"]), _polar(rng, lay["bowl_2"])
+        placed: list[tuple[list[float], float]] = [(bowl, st["bowl"]["radius"]), (bowl_2, st["bowl_2"]["radius"])]
+        if math.dist(bowl, bowl_2) < placed[0][1] + placed[1][1] + c:
+            continue
+        items = []
+        keepout = lay.get("keepout", [])
+        for r in [ball_r] * tissues + [block_r] * blocks:
+            for _ in range(300):
+                p = _polar(rng, lay["items"])
+                if any(k["x"][0] - r < p[0] < k["x"][1] + r and k["y"][0] - r < p[1] < k["y"][1] + r for k in keepout):
+                    continue
+                if all(math.dist(p, q) > r + qr + c for q, qr in placed):
+                    placed.append((p, r))
+                    items.append(p)
+                    break
+        if len(items) == tissues + blocks:
+            out = {"bowl": bowl, "balls": items[:tissues], "bowl_2": bowl_2, "blocks": items[tissues:]}
+            reset(bowl, out["balls"], work_directory, bowl_2=bowl_2, blocks=out["blocks"])
+            return out
+    raise RuntimeError("no layout fits: fewer items, or widen layout_two_bowls in scene/task.json")
+
+
 def score(work_directory: Path = WORK_DIRECTORY) -> dict:
+    """Tissues in the bowl; in two-bowl scenes also blocks in bowl_2 and anything in the wrong bowl."""
     t = state(work_directory)
-    bx, by, _ = t["bowl"]["centre"]
+
+    def inside(p, b):
+        return b is not None and math.dist(p[:2], b["centre"][:2]) < b["radius"]
+
     on_table = [b for b in t["balls"] if abs(b[0]) < 0.6 and abs(b[1]) < 0.6]
-    return {"in_bowl": sum(math.dist(b[:2], (bx, by)) < t["bowl"]["radius"] for b in on_table), "balls": len(on_table)}
+    out = {"in_bowl": sum(inside(b, t["bowl"]) for b in on_table), "balls": len(on_table)}
+    if t.get("bowl_2") is not None:
+        blocks = [b for b in t.get("blocks", []) if abs(b[0]) < 0.6 and abs(b[1]) < 0.6]
+        out.update(blocks_in_bowl_2=sum(inside(b, t["bowl_2"]) for b in blocks), blocks=len(blocks),
+                   wrong_bowl=sum(inside(b, t["bowl_2"]) for b in on_table) + sum(inside(b, t["bowl"]) for b in blocks))
+    return out

@@ -20,8 +20,10 @@ Arm parts are grouped by mesh name, as the RUA fixture names them (arm_<stl name
 """
 
 import copy
+import hashlib
 import json
 import re
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +40,10 @@ DEFAULTS = {
     # 1.4 m along y, with a 10 cm black rail across it. The camera is 66 cm in front of the base and 17.8 cm on the
     # camera side of the table centre, so the centre is at x = 0.66 - 0.178 = 0.482. Top surface at z = 0.
     "table": {"centre_xy": [0.482, 0.0], "size_xy": [1.0, 1.4], "top_thickness": 0.03, "height": 0.727,
-              "rail_width": 0.10, "rgba": [0.46, 0.39, 0.30, 1.0], "reflectance": 0.05,
+              "rail_width": 0.10, "rgba": [0.46, 0.39, 0.30, 1.0], "reflectance": 0.0,
+              # Light wood grain, generated at start: brightness varies by +-strength around the tuned colour; streaks
+              # run along `direction` (x or y); scale_m is the width of one texture tile on the table.
+              "grain": {"strength": 0.10, "direction": "y", "scale_m": 0.5, "seed": 7},
               "rail_rgba": [0.06, 0.06, 0.06, 1], "leg_rgba": [0.12, 0.12, 0.12, 1], "ground_rgba": [0.35, 0.35, 0.36, 1]},
     # The real room: bright ceiling lamps above the table, daylight from windows on one side. pos/dir in the arm's
     # frame (m); directional = sun-like; castshadow draws (hard-edged) shadows, so keep one shadow-casting light.
@@ -69,7 +74,7 @@ DEFAULTS = {
     # MuJoCo's soft contacts let a held object creep: friction holds it only approximately, so the 1.5 g tissue
     # slid out of the closed jaw during a slow lift (11-29), worse the slower the lift. The noslip pass removes
     # slip at friction contacts after each step, i.e. static friction while the grip force suffices. 0 = off.
-    "solver": {"noslip_iterations": 20},
+    "solver": {"noslip_iterations": 20, "arena_mb": 128},
 }
 
 
@@ -88,6 +93,41 @@ def load(path: Path | None = None) -> dict:
 
 def _rgb(values) -> str:
     return " ".join(map(str, values))
+
+
+def wood_texture(grain: dict, size: int = 1024) -> Path:
+    """A grey-scale wood-grain tile (mean ~1, so the material colour sets the hue): long streaks plus a gently
+    wandering figure. Cached by its parameters in the temp dir; deterministic for a seed."""
+    key = hashlib.sha1(json.dumps([grain, size], sort_keys=True).encode()).hexdigest()[:10]
+    path = Path(tempfile.gettempdir()) / f"sim_robot_wood_{key}.png"
+    if path.exists():
+        return path
+    from PIL import Image
+    rng = np.random.default_rng(int(grain.get("seed", 0)))
+
+    def noise(cells_u: int, cells_v: int) -> np.ndarray:  # smooth value noise, tiles cleanly
+        grid = rng.standard_normal((cells_v, cells_u))
+        tiled = np.tile(((grid - grid.min()) / np.ptp(grid) * 255).astype(np.uint8), (3, 3))  # 3x3 so edges wrap
+        big = np.asarray(Image.fromarray(tiled).resize((size * 3, size * 3), Image.BICUBIC), dtype=float)
+        return big[size:2 * size, size:2 * size] / 255.0 - 0.5
+
+    v = np.linspace(0, 1, size, endpoint=False)[:, None] * np.ones((1, size))
+    # Grain lines: an uneven spacing (phase warped strongly at low frequency), sharpened, and faded in and out
+    # along their length, so they read as streaks of varying width rather than a regular corrugation.
+    phase = 22 * v + 2.2 * noise(2, 4) + 0.5 * noise(6, 14)
+    lines = np.tanh(3 * np.sin(2 * np.pi * phase)) * (0.5 + noise(3, 8))
+    fine = noise(size // 32, size // 2)  # thin pores, long along the grain
+    streaks = noise(size // 128, size // 8)  # mid-width streaks
+    tone = noise(2, 3)  # broad light/dark bands
+    g = 0.35 * lines + 0.8 * fine + 0.7 * streaks + 0.8 * tone
+    g = (g - g.mean()) / (np.abs(g).max() + 1e-9)
+    shade = 1.0 - float(grain.get("strength", 0.1)) + float(grain.get("strength", 0.1)) * g  # in [1-2s, 1]
+    shade = shade / shade.mean()  # mean 1 so the tuned colour is kept on average
+    rgb = np.clip(shade * 0.92, 0, 1)  # headroom for the bright streaks (MuJoCo clamps at 1)
+    if grain.get("direction", "y") == "y":
+        rgb = rgb.T  # streaks along the table's y
+    Image.fromarray((np.stack([rgb] * 3, -1) * 255).astype(np.uint8)).save(path)
+    return path
 
 
 def table_xml(table: dict, floor_attrs: str) -> str:
@@ -132,8 +172,19 @@ def lighting_xml(xml: str, lighting: dict) -> str:
 def patch_environment(xml: str, env: dict) -> str:
     """Apply the table and lighting sections to the RUA fixture's environment XML."""
     table = env["table"]
-    xml = xml.replace("</asset>", f'<material name="table" rgba="{_rgb(table["rgba"])}" reflectance="{table["reflectance"]}" '
-                                  f'specular="0.2" shininess="0.3"/></asset>', 1)
+    grain = table.get("grain")
+    texture = ""
+    if grain and float(grain.get("strength", 0)) > 0:
+        reps = [round(n / float(grain.get("scale_m", 0.5)), 3) for n in table["size_xy"]]
+        texture = (f'<texture name="table_wood" type="2d" file="{wood_texture(grain)}"/>', f'texture="table_wood" '
+                   f'texrepeat="{reps[0]} {reps[1]}" texuniform="false" ')
+    # rgba is divided by the texture's 0.92 headroom so the average colour stays the tuned one
+    rgba = list(table["rgba"])
+    if texture:
+        rgba = [min(1.0, c / 0.92) for c in rgba[:3]] + [rgba[3]]
+    xml = xml.replace("</asset>", (texture[0] if texture else "") +
+                      f'<material name="table" {texture[1] if texture else ""}rgba="{_rgb(rgba)}" '
+                      f'reflectance="{table["reflectance"]}" specular="0.15" shininess="0.3"/></asset>', 1)
     m = re.search(r'<geom name="floor"([^>]*)/>', xml)
     if m:
         attrs = re.sub(r'\s(size|type|material)="[^"]*"', "", m.group(1)).strip()
@@ -181,7 +232,7 @@ def apply_solver(model, env: dict) -> dict:
     if "noslip_iterations" in solver:
         model.opt.noslip_iterations = int(solver["noslip_iterations"])
     return {"noslip_iterations": int(model.opt.noslip_iterations), "cone": int(model.opt.cone),
-            "impratio": float(model.opt.impratio)}
+            "impratio": float(model.opt.impratio), "arena_mb": round(model.narena / 2**20)}
 
 
 def apply_arm(model, env: dict) -> dict[str, int]:

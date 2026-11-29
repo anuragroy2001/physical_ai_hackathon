@@ -187,6 +187,9 @@ async def main() -> None:
                             s = scene.state()
                             row["scene"] = {"balls_mm": [[round(v * 1000) for v in b] for b in s["balls"]],
                                             "bowl_mm": [round(v * 1000) for v in s["bowl"]["centre"]]}
+                            if s.get("bowl_2"):  # two-bowl sorting scene
+                                row["scene"]["blocks_mm"] = [[round(v * 1000) for v in b] for b in s.get("blocks", [])]
+                                row["scene"]["bowl_2_mm"] = [round(v * 1000) for v in s["bowl_2"]["centre"]]
                             row["score"] = scene.score()
                         except Exception:
                             pass

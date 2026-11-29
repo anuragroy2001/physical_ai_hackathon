@@ -1,0 +1,17 @@
+{
+ "_doc": "Optional sim_overhead camera (tissue_sim --overhead), for the team's table sorter (real_robot/sort_table.py), which expects a camera pointing straight down at the table, seeing the base, the items and both bins (real_robot/README.md). Image up = toward the arm, as the real calibration's arm_side 'top'. Not a measured pose: the real overhead camera's exact placement was not recorded; tools/sim_calibration.py writes the matching calibration.json from this file. 55 cm up: at 75 cm a 4.5 cm tissue was ~20 px in the 640x480 frame and SAM 3 missed it (11-29).",
+ "pos": [
+  0.17,
+  0.0,
+  0.55
+ ],
+ "xyaxes": [
+  0,
+  1,
+  0,
+  -1,
+  0,
+  0
+ ],
+ "fovy": 45.0
+}
