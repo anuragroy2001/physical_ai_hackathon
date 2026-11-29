@@ -122,7 +122,12 @@ async def main(
     ] = False,
     reach_scale: Annotated[
         float, Parameter(help="Multiply camera distances by this (ruler / camera).")
-    ] = 0.91,
+    ] = 1.0,
+    teach_bin: Annotated[
+        Literal["useful", "rubbish"] | None,
+        Parameter(help="Record the gripper's position (held over a bin's centre, torque off) as that bin."),
+    ] = None,
+    bins_file: Annotated[Path, Parameter(help="Taught bin centres.")] = Path("taught_bins.json"),
     offset_cm: Annotated[
         str, Parameter(help='Then shift camera positions by "forward,left" cm.')
     ] = "0,0",
@@ -144,6 +149,20 @@ async def main(
     if needs_gemini and not any(os.environ.get(k, "").strip() for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY")):
         command_line.error_console.print("Set GEMINI_API_KEY in .env, or pass --classify fixed --graph default.")
         return 2
+
+    if teach_bin is not None:
+        async with StationClient(server) as station:
+            arm_name = await station.resolve_arm_name(requested_arm)
+            state = await station.arm(arm_name).state()
+        tool, axis = state.tool.position, state.shoulder_pan_axis_position_meters
+        taught = json.loads(bins_file.read_text()) if bins_file.is_file() else {}
+        taught[teach_bin] = [tool[0] - axis[0], tool[1] - axis[1]]
+        bins_file.write_text(json.dumps(taught, indent=2))
+        print(
+            f"{teach_bin} bin taught at {taught[teach_bin][0] * 100:.1f} cm out, "
+            f"{taught[teach_bin][1] * 100:+.1f} cm left. Saved {bins_file}."
+        )
+        return None
 
     run_directory = Path("runs") / f"sort-{time.strftime('%Y%m%d-%H%M%S')}"
     run_directory.mkdir(parents=True)
@@ -175,6 +194,8 @@ async def main(
         item_threshold=item_threshold,
         debug_directory=run_directory,
         reach_scale=reach_scale,
+        taught_bins={k: tuple(v) for k, v in json.loads(bins_file.read_text()).items()}
+        if bins_file.is_file() else None,
         offset=tuple(float(v) / 100 for v in offset_cm.split(",")),  # type: ignore[arg-type]
     )
     fixed = FixedClassifier(item_types)
