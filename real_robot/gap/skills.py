@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from gap.graph import NoParams, PolicyGraph, Skill, SkillFault, SkillResult
 from gap.perception import Landing, Perception, PerceptionError
 from gap.throwing import ThrowSettings, load_joints, throw, wind_up
-from gap.wrist import locate_with_wrist
+from gap.wrist import LOOK_PITCH_RADIANS, locate_with_wrist
 from gap.wrist import look as hold_look_pose
 from hebbian_rua import HttpError, StationClient
 from hebbian_rua.client.station_client import Arm, LeasedArm
@@ -34,6 +34,7 @@ class ThrowContext:
     # Wrist-only mode: the scene camera is on the gripper, so the arm moves to a
     # look pose along the current heading before every scene frame.
     look_pose: bool = False
+    look_pitch: tuple[float, float, float] = LOOK_PITCH_RADIANS
     # The aim the next throw will use.
     heading_degrees: float = 0.0
     speed: float = 1.6
@@ -248,6 +249,9 @@ async def adjust_aim(context: ThrowContext, params: AdjustParams) -> SkillResult
     wanted_heading = context.heading_degrees - context.gain * math.degrees(
         math.atan2(lateral_error, bin_distance)
     )
+    if landing.bearing_error_degrees is not None:
+        # Measured directly as an angle from the arm: no distance needed.
+        wanted_heading = context.heading_degrees - context.gain * landing.bearing_error_degrees
     speed = clamp(wanted_speed, settings.min_speed, settings.max_speed)
     heading = clamp(
         wanted_heading, -settings.max_heading_degrees, settings.max_heading_degrees
