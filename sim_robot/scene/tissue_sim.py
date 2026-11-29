@@ -4,8 +4,8 @@ Hackathon task (2026-11-29): pick tissue balls and drop them in a bowl; ball and
 change every trial. Ball and bowl models are classes in
 scene_objects.py (--ball-model / --bowl-model), so a more accurate model can replace either.
 
-Cameras the station sees: `sim_ext` (the one external camera; pose from --camera JSON, which a
-real-arm calibration writes in the same format, so the sim view matches the real one),
+Cameras the station sees: `sim_ext` (the one external camera; pose from --camera JSON, default the measured
+tripod camera in scene/cameras/real_tripod.json),
 `sim_wrist` (the fixture's wrist camera) and `sim_overview` (fixture, for humans).
 
 Scene control socket <socket_dir>/scene.ctl.sock (JSON lines):
@@ -47,7 +47,7 @@ from sim_plant import PlantArm, serve_plants  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scene_objects import BALLS, BOWLS, PRIORITY_SUPPORT, SUPPORT_CONTACT, SceneObject  # noqa: E402
-import appearance  # noqa: E402
+import environment  # noqa: E402
 
 CONTROL_SOCKET_NAME = "scene.ctl.sock"
 EXT_CAMERA = "ext"
@@ -67,7 +67,7 @@ def look_at_xyaxes(pos, target) -> list[float]:
     return [*x, *y]
 
 
-def environment_xml(objects: list[SceneObject], camera: dict, look: dict | None = None) -> str:
+def environment_xml(objects: list[SceneObject], camera: dict, env: dict | None = None) -> str:
     # Floor gets support priority (see scene_objects.PRIORITY_SUPPORT): balls rest on it without sinking.
     base = (FIXTURE / "environment.xml").read_text().replace('<geom name="floor"', f'<geom name="floor" priority="{PRIORITY_SUPPORT}" {SUPPORT_CONTACT}')
     xy = camera.get("xyaxes") or look_at_xyaxes(camera["pos"], camera["target"])
@@ -78,8 +78,8 @@ def environment_xml(objects: list[SceneObject], camera: dict, look: dict | None 
     assets = "".join(o.asset_xml() for o in objects)
     if assets:
         base = base.replace("</asset>", assets + "</asset>")
-    if look is not None:
-        base = appearance.patch_environment(base, look)
+    if env is not None:
+        base = environment.patch_environment(base, env)
     return base.replace("</worldbody>", "".join(parts) + "</worldbody>")
 
 
@@ -130,6 +130,7 @@ class SceneControl:
             "balls": [b.position(m, d) for b in self.balls],
             "bowl": {"centre": self.bowl.position(m, d), **self.bowl.info()},
             "ball_radius": self.balls[0].info()["radius"],
+            "ball_size_m": self.balls[0].info().get("size_m"),  # x, y, z extent (mesh tissues; None for spheres)
             "ball_model": self.balls[0].info()["model"],
             "jaw": {
                 "angle": float(d.qpos[int(m.joint("arm_gripper").qposadr[0])]),
@@ -184,18 +185,16 @@ def main(
     balls: int = 4,
     ball_model: str = "sam3d",
     bowl_model: str = "sam3d",
-    look: Path | None = None,
-    marker: str = "",
+    env: Path | None = None,
     ball_params: str = "{}",
     bowl_params: str = "{}",
     viewer: bool = False,
 ) -> None:
     """--ball-model: sam3d (default, SAM 3D tissue mesh) or soft_sphere. --bowl-model: sam3d / plastic (default, the
     ribbed amber bowl), metal (the steel bowl) or segmented (primitive). All SAM 3D meshes are the team's real-scale scans.
-    --camera: external camera JSON (default cameras/real_tripod.json, the measured tripod D405).
-    --marker green|blue|pink: paint the fixed finger, as the calibration tape on the real gripper.
+    --camera: external camera JSON (default scene/cameras/real_tripod.json, the measured tripod camera).
     --ball-params / --bowl-params: JSON overrides of the model's params dataclass, e.g. '{"scale": 0.9}'.
-    --look: appearance JSON (default sim_robot/appearance.json): table, arm and background colours.
+    --env: environment JSON (default scene/environment.json): table, lighting and colours.
     --viewer: open MuJoCo's interactive viewer on the live sim (orbit/free camera, double-click + Ctrl-drag to
     move a ball or the bowl, Rendering/Visualization panels for headlight, shadows, reflections, contacts;
     Physics panel for timestep/gravity). The station keeps driving the arm. macOS needs mjpython
@@ -205,23 +204,23 @@ def main(
         raise SystemExit("tissue_sim supports the single-arm profile only")
     ball_cls, ball_p = BALLS[ball_model]
     bowl_cls, bowl_p = BOWLS[bowl_model]
-    # Parked objects (not in the current layout) wait on the table behind the camera (x > 0.66) and out of reach,
-    # instead of falling to the floor beside the table.
-    ball_objects = [ball_cls(f"ball_{i}", (0.80 + 0.09 * (i % 2), 0.30 + 0.09 * (i // 2)), ball_p(**json.loads(ball_params)))
-                    for i in range(balls)]
-    bowl_object = bowl_cls("bowl", (0.85, -0.40), bowl_p(**json.loads(bowl_params)))
+    # Objects not in the current layout wait at scene/task.json 'parking' (on the table behind the camera).
+    parking = json.loads((Path(__file__).resolve().parent / "task.json").read_text())["parking"]
+    spots = parking["tissues"]
+    if balls > len(spots):
+        raise SystemExit(f"--balls {balls}: scene/task.json has only {len(spots)} parking spots")
+    ball_objects = [ball_cls(f"ball_{i}", tuple(spots[i]), ball_p(**json.loads(ball_params))) for i in range(balls)]
+    bowl_object = bowl_cls("bowl", tuple(parking["bowl"]), bowl_p(**json.loads(bowl_params)))
     cam = json.loads(camera.read_text()) if camera and camera.exists() else DEFAULT_CAMERA
-    environment = socket_directory / "tissue_environment.xml"
-    look_values = appearance.load(look)
-    environment.write_text(environment_xml([bowl_object, *ball_objects], cam, look_values))
-    settings = MujocoSettings(environment=environment)
+    env_values = environment.load(env)
+    env_file = socket_directory / "tissue_environment.xml"
+    env_file.write_text(environment_xml([bowl_object, *ball_objects], cam, env_values))
+    settings = MujocoSettings(environment=env_file)
     model, data = build_scene(configs, settings)
-    print("arm recoloured:", appearance.apply_arm(model, look_values), flush=True)
-    if marker:  # calibration marker: paint the fixed finger like the tape on the real one (real2sim/calib_arm.py)
-        rgba = appearance.MARKER_COLOURS[marker]
-        n = appearance.paint_fixed_finger(model, rgba)
-        print(f"marker: fixed finger painted {marker} ({n} geoms)", flush=True)
+    print("arm recoloured:", environment.apply_arm(model, env_values), flush=True)
     (arm, config), = configs.items()
+    print("solver:", environment.apply_solver(model, env_values), flush=True)
+    print("wrist camera:", environment.apply_wrist_camera(model, env_values, scene_name(arm, WRIST_CAMERA_NAME)), flush=True)
     renderer = None
     views = {"overview": overview_camera(configs), WRIST_CAMERA_NAME: scene_name(arm, WRIST_CAMERA_NAME), EXT_CAMERA: EXT_CAMERA}
 

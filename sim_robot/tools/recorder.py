@@ -1,7 +1,7 @@
 """Record every episode on a station, whatever harness runs it. Start it once and leave it running.
 
-An episode is one control lease: it starts when anything takes the arm (the team agent, simple_harness,
-a calibration run) and ends when the lease is released. While it lasts, every --period seconds the
+An episode is one control lease: it starts when anything takes the arm (the team agent, any other harness,
+a check script) and ends when the lease is released. While it lasts, every --period seconds the
 recorder saves a frame from each camera and one state row (lease label, arm mode, joints, tool pose,
 gripper; in the sim also ball and bowl positions and the score). When it ends it writes, into
 runs/episodes/<start time>_<label>/:
@@ -191,6 +191,10 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    import signal
+    # `kill` (SIGTERM) finishes the current episode like Ctrl-C does: without this the episode kept its frames but
+    # lost its videos, summary and replay (11-29).
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
