@@ -171,23 +171,33 @@ class Sam3Detector:
             self._processor = Sam3Processor.from_pretrained(model_id)
             model = Sam3Model.from_pretrained(model_id, dtype=self._dtype)
         self._model = model.to(self._device).eval()
+        # WHY: the image encoder is nearly all of SAM 3's cost, and a look asks several
+        # prompts of one frame (bins, then each item type). Encoding the frame once and
+        # reusing it took a 4-prompt look from 37 s to 7 s on MPS, same detections. The
+        # image itself is kept so an identity check cannot match a recycled id().
+        self._encoded: tuple[Image.Image, object, list[list[int]]] | None = None
+        self._text: dict[str, dict[str, object]] = {}
+
+    def _vision(self, image: Image.Image) -> tuple[object, list[list[int]]]:
+        if self._encoded is None or self._encoded[0] is not image:
+            inputs = self._processor(images=image, return_tensors="pt").to(self._device)
+            with self._torch.inference_mode():
+                embeds = self._model.get_vision_features(
+                    pixel_values=inputs["pixel_values"].to(self._dtype)
+                )
+            self._encoded = (image, embeds, inputs["original_sizes"].tolist())
+        return self._encoded[1], self._encoded[2]
 
     def detect(
         self, image: Image.Image, prompt: str, threshold: float | None = None
     ) -> list[Detection]:
         torch = self._torch
-        inputs = self._processor(images=image, text=prompt, return_tensors="pt").to(
-            self._device
-        )
-        sizes = inputs["original_sizes"].tolist()
-        tensors = {
-            name: value.to(self._dtype)
-            if torch.is_tensor(value) and value.is_floating_point()
-            else value
-            for name, value in inputs.items()
-        }
+        embeds, sizes = self._vision(image)
+        if prompt not in self._text:
+            text = self._processor(text=prompt, return_tensors="pt").to(self._device)
+            self._text[prompt] = {k: text[k] for k in ("input_ids", "attention_mask")}
         with torch.inference_mode():
-            outputs = self._model(**tensors)
+            outputs = self._model(vision_embeds=embeds, **self._text[prompt])
         result = self._processor.post_process_instance_segmentation(
             outputs,
             threshold=self._threshold if threshold is None else threshold,
