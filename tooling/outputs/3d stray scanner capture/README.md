@@ -8,7 +8,7 @@ robot and bowl aren't modelled here because you already have models for them; ad
 
 | File | Contents |
 |---|---|
-| `scene.xml` | Floor and light, plus both includes below. Open it with `uv run python -m mujoco.viewer --mjcf "outputs/3d stray scanner capture/scene.xml"` |
+| `scene.xml` | Floor, light and a solid blue backdrop on every side, plus both includes below. Open it with `uv run python -m mujoco.viewer --mjcf "outputs/3d stray scanner capture/scene.xml"` |
 | `table.xml` | `<mujocoinclude>` with the `table` body: a 1.0 × 1.4 m top at z = 0.727, the black rail along +Y, and 4 legs |
 | `camera_fixture.xml` | `<mujocoinclude>` with the `camera_fixture` body: a mini tripod, the Orbbec bar, and camera `fixture_cam` |
 | `preview_scene.jpg` | Render of the whole scene, plus a close-up of the fixture |
