@@ -43,28 +43,31 @@ def reset(bowl: list[float], balls: list[list[float]], work_directory: Path = WO
     return request({"op": "reset", "bowl": bowl, "balls": balls}, work_directory)
 
 
+TASK_FILE = Path(__file__).resolve().parent / "scene" / "task.json"
+
+
 def reset_random(seed: int | None = None, balls: int = 3, work_directory: Path = WORK_DIRECTORY) -> dict:
-    """Random layout the SO-101 can actually solve, sized from the scene's own objects.
-    Bowl: x 0.18-0.24, |y| <= 0.04. A drop has to clear the rim (6.4 cm for the SAM 3D bowl, the tissue hangs
-    ~2.6 cm below the tool point), which takes a gripper tilted 30-60 deg, reachable only within ~5 cm of the
-    base's centreline (sim scan 11-29). Tissues: straight-down reach band x 0.15-0.24, |y| <= 0.12, clear of
-    the bowl and of each other by their own size."""
+    """Random layout from scene/task.json ('layout'), sized from the scene's own objects: bowl and tissues inside
+    the ranges, tissues clear of the bowl and of each other by their own size plus 'clearance'. If the requested
+    number of tissues does not fit (real-size tissues beside a 14 cm bowl), fewer are placed."""
     rng = random.Random(seed)
+    lay = json.loads(TASK_FILE.read_text())["layout"]
     st = state(work_directory)
-    bowl_r = st["bowl"]["radius"] + 0.01
+    bowl_r = st["bowl"]["radius"] + lay["clearance"]
     ball_r = st.get("ball_radius", 0.015)
     while True:
-        bowl = [rng.uniform(0.18, 0.24), rng.uniform(-0.04, 0.04)]
+        bowl = [rng.uniform(*lay["bowl_x"]), rng.uniform(*lay["bowl_y"])]
         pts: list[list[float]] = []
         for _ in range(400):
-            p = [rng.uniform(0.15, 0.24), rng.uniform(-0.12, 0.12)]
-            if math.dist(p, bowl) > bowl_r + ball_r + 0.01 and all(math.dist(p, q) > 2 * ball_r + 0.01 for q in pts):
+            p = [rng.uniform(*lay["tissue_x"]), rng.uniform(*lay["tissue_y"])]
+            if math.dist(p, bowl) > bowl_r + ball_r + lay["clearance"] and all(
+                    math.dist(p, q) > 2 * ball_r + lay["clearance"] for q in pts):
                 pts.append(p)
             if len(pts) == balls:
                 reset(bowl, pts, work_directory)
                 return {"bowl": bowl, "balls": pts}
-        if balls > 1 and ball_r > 0.035:
-            balls -= 1  # real-size tissues: not every count fits in the reach band beside a 14 cm bowl
+        if balls > 1:
+            balls -= 1
 
 
 def score(work_directory: Path = WORK_DIRECTORY) -> dict:

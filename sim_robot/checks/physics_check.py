@@ -94,7 +94,10 @@ async def main() -> None:
             h = (episode.state()["balls"][0][2])  # body origin at the mesh bottom: ~0 at rest
             height = info["ball_radius_m"]  # fallback
             sb = episode.state()
-            grasp_z = 0.025
+            # Close at 0.6 of the tissue's height: high enough to clear the table, low enough to get both fingers
+            # on it (a fixed 2.5 cm only grazed the top of the 3 cm tissue, 11-29).
+            size = sb.get("ball_size_m")
+            grasp_z = max(0.012, 0.6 * size[2]) if size else 0.025
             hover_z = None
             for z in (0.10, 0.09, 0.08, 0.07):
                 if await exact(arm, [bx, by + JAW_OFFSET, z]) < 0.002:
@@ -112,7 +115,7 @@ async def main() -> None:
             await m.move_to_pose([bx, by + JAW_OFFSET, hover_z], DOWN, max_joint_speed=1.0)
             await asyncio.sleep(0.3)
             lifted = ball()[2]
-            print(f"pick   hover {hover_z * 100:.0f} cm, jaw closed to {jaw.get('measured_angle_radians', float('nan')):.3f} rad, "
+            print(f"pick   grasp at {grasp_z * 100:.1f} cm, hover {hover_z * 100:.0f} cm, jaw closed to {jaw.get('measured_angle_radians', float('nan')):.3f} rad, "
                   f"tissue z {rest_z * 1000:.0f} -> {lifted * 1000:.0f} mm -> {'LIFTED' if lifted > rest_z + 0.03 else 'NOT lifted'}")
 
             # place: carry over the bowl, release at the highest reachable height

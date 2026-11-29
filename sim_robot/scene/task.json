@@ -1,0 +1,54 @@
+{
+ "_doc": "Task layout for the tissue-ball task (arm frame, metres). episode.reset_random samples from 'layout'; objects not in the current layout wait at 'parking' (on the table behind the camera, out of reach). Ranges come from the SO-101's reach in the sim (2026-11-29): straight down at grasp height x 0.15-0.24, |y| <= 0.12; a drop over a 6.4 cm rim needs a tilted gripper, reachable only with the bowl within ~5 cm of the line straight ahead of the base.",
+ "layout": {
+  "bowl_x": [
+   0.18,
+   0.24
+  ],
+  "bowl_y": [
+   -0.04,
+   0.04
+  ],
+  "tissue_x": [
+   0.15,
+   0.24
+  ],
+  "tissue_y": [
+   -0.12,
+   0.12
+  ],
+  "clearance": 0.01
+ },
+ "parking": {
+  "tissues": [
+   [
+    0.8,
+    0.3
+   ],
+   [
+    0.89,
+    0.3
+   ],
+   [
+    0.8,
+    0.39
+   ],
+   [
+    0.89,
+    0.39
+   ],
+   [
+    0.8,
+    0.48
+   ],
+   [
+    0.89,
+    0.48
+   ]
+  ],
+  "bowl": [
+   0.85,
+   -0.4
+  ]
+ }
+}

@@ -95,7 +95,11 @@ class SoftSphereParams:
     # solimp (dmin, dmax, width m, midpoint, power): soft first millimetres, stiffer by 12 mm. The jaw
     # closes to ~0.006 rad on it, like a squashed tissue ball; the jaw angle therefore cannot detect a grasp.
     solimp: str = "0.6 0.95 0.012 0.5 2"
-    friction: str = "1.2 0.005 0.003"  # sliding, torsional (m), rolling (m): tissue is lumpy, rolls poorly
+    # sliding, torsional (m), rolling (m). Only the jaw-tissue contact uses it (table and bowl outrank the tissue).
+    # Paper on TPU is grippy: 1.2 and 2.5 both let the tissue creep out of the one-sided pinch while lifting
+    # (11-29); 4.0 plus static friction at the jaw (environment.json solver.noslip_iterations), and torsional
+    # 0.015 so it does not spin out around the single contact point.
+    friction: str = "4.0 0.015 0.003"
     rgba: str = "0.97 0.97 0.97 1"
 
 
@@ -159,11 +163,11 @@ class SegmentedBowl(FreeBodyObject):
 @dataclass
 class MeshTissueBallParams:
     asset: str = "ball_v1/20261129_115332_det0"  # scan: 8.2 x 6.4 x 5.5 cm; the other capture came out 10.9 cm long
-    scale: float = 0.75  # -> 6.2 x 4.8 x 4.1 cm: the scan looked too large next to the real tissue (user, 11-29)
+    scale: float = 0.55  # -> 4.5 x 3.5 x 3.0 cm: real tissues are about 4-5 cm (user, 11-29; was 0.75 = 6.2 cm)
     mass: float = 0.0015  # a crumpled tissue is 1-2 g
     solref: str = "0.05 2.0"  # same soft, overdamped contact as the sphere (no bounce, jaw sinks in)
     solimp: str = "0.6 0.95 0.012 0.5 2"
-    friction: str = "1.2 0.005 0.003"
+    friction: str = "4.0 0.015 0.003"  # see SoftSphereParams
 
 
 class MeshTissueBall(FreeBodyObject):
@@ -204,6 +208,11 @@ class MeshBowlParams:
     wall: float = 0.004
     segments: int = 24
     friction: str = "0.5 0.005 0.002"
+    # Material colour, multiplied into the texture. The scan bakes the real bowl's see-through amber as an opaque
+    # light yellow, which renders as a glowing disc from above (SAM 3 scored "bowl" 0.12-0.22 on wrist frames,
+    # 11-29). Darker, less saturated and partly transparent lets the table show through, as on the real bowl.
+    rgba: str = "0.80 0.70 0.55 0.55"
+    specular: float = 0.15
 
 
 class MeshBowl(FreeBodyObject):
@@ -226,7 +235,7 @@ class MeshBowl(FreeBodyObject):
         s, n = self.p.scale, self.name
         return (f'<mesh name="{n}_mesh" file="{self.dir / "mesh.obj"}" scale="{s} {s} {s}"/>'
                 f'<texture name="{n}_tex" type="2d" file="{self.dir / "texture.png"}"/>'
-                f'<material name="{n}_mat" texture="{n}_tex" specular="0.3"/>')
+                f'<material name="{n}_mat" texture="{n}_tex" rgba="{self.p.rgba}" specular="{self.p.specular}"/>')
 
     def body_xml(self) -> str:
         p, n = self.p, self.name
@@ -250,7 +259,10 @@ class MeshBowl(FreeBodyObject):
 BALLS = {"soft_sphere": (SoftSphereTissueBall, SoftSphereParams), "sam3d": (MeshTissueBall, MeshTissueBallParams)}
 @dataclass
 class MetalBowlParams(MeshBowlParams):
-    asset: str = "metal_bowl/20261129_115908_det0"  # 14.1 x 16.1 x 6.8 cm (the scan is slightly oval)
+    asset: str = "metal_bowl/20261129_115908_det0"  # scan 14.1 x 16.1 x 6.8 cm (slightly oval)
+    scale: float = 0.8  # -> 11.3 x 12.9 x 5.4 cm (11-29: smaller, so tissues fit beside it in the reach band)
+    rgba: str = "1 1 1 1"  # opaque steel, texture as scanned
+    specular: float = 0.3
 
 
 BOWLS = {"segmented": (SegmentedBowl, SegmentedBowlParams), "sam3d": (MeshBowl, MeshBowlParams),
