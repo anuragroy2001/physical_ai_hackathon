@@ -43,6 +43,7 @@ from gap.sort import (
     SortPerception,
     SortSettings,
     plan_with_gemini,
+    route_misses_to_find,
 )
 from gap.vision import TableCalibration, decode
 from hebbian_rua import StationClient
@@ -84,7 +85,9 @@ async def plan(model: str, task: str) -> tuple[PolicyGraph, str]:
         except ValidationError as error:
             problems = [str(error)]
         if not problems:
-            return graph, "graph written by Gemini"
+            fixes = route_misses_to_find(graph)
+            note = f" (misses rerouted to a fresh look: {'; '.join(fixes)})" if fixes else ""
+            return graph, "graph written by Gemini" + note
         feedback = "\n".join(problems) + f"\n\nYour previous reply:\n{text}"
     return DEFAULT_GRAPH, "built-in default graph; Gemini's graph was rejected twice: " + "; ".join(problems)
 
@@ -235,8 +238,12 @@ async def main(
 
     from gap.vision import Sam3Detector
 
+    # WHY: Gemini's graph (~10 s) and loading SAM 3 (~10 s) do not depend on each other,
+    # and both happen before the arm moves; overlapping them halves that dead time.
+    sorting = not (look_only or teach_grasp_pixel or aim_check or learn_bin_offsets)
+    planning = asyncio.create_task(plan(model, task)) if sorting and graph == "gemini" else None
     print("Loading SAM 3...", flush=True)
-    detector = Sam3Detector()
+    detector = await asyncio.to_thread(Sam3Detector)
     perception = SortPerception(
         detector,
         TableCalibration.load(calibration) if calibration.is_file()
@@ -393,8 +400,8 @@ async def main(
                         await motion.move(moving_arm, high, high_orientation, speed, "Up", arm)
         return None
 
-    if graph == "gemini":
-        policy, source = await plan(model, task)
+    if planning is not None:
+        policy, source = await planning
     elif graph == "default":
         policy, source = DEFAULT_GRAPH, "built-in default graph"
     else:

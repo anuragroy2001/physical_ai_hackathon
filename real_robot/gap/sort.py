@@ -729,10 +729,33 @@ Rules:
 - The gripper holds one item: find and pick an item before every place.
 - Loops are how you retry. Every loop must be able to exit: pick_item counts attempts
   and returns "exhausted" at its limit, so every retry loop must pass through it.
+- After pick_item returns "missed" or "unreachable", go back to find_item, never
+  straight back to pick_item: a missed grasp may have moved the item, so it must be
+  looked at again before the next attempt.
 - Do not add verify_sorted after each place: it costs a full camera look, and
   find_item already looks again whenever its list from the last look runs out, which
   catches anything left on the table. Go from place_item straight back to find_item.
 """
+
+
+def route_misses_to_find(graph: PolicyGraph) -> list[str]:
+    """Send pick_item's missed/unreachable edges to a find_item node; return the fixes.
+
+    Retrying a grasp at the same stale position after a miss wastes the attempt budget.
+    """
+    finds = [node_id for node_id, node in graph.nodes.items() if getattr(node, "skill", None) == "find_item"]
+    fixes = []
+    if not finds:
+        return fixes
+    for node_id, node in graph.nodes.items():
+        if getattr(node, "skill", None) != "pick_item":
+            continue
+        for outcome in ("missed", "unreachable"):
+            target = node.on.get(outcome)
+            if target is not None and getattr(graph.nodes.get(target), "skill", None) != "find_item":
+                node.on[outcome] = finds[0]
+                fixes.append(f"{node_id}.{outcome}: {target} -> {finds[0]}")
+    return fixes
 
 
 async def plan_with_gemini(model: str, instruction: str, catalog: str, feedback: str | None) -> str:
