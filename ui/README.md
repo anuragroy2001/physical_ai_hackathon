@@ -7,7 +7,7 @@ wrote, which node is running, and what the robot sees. Three tabs:
 |---|---|---|
 | **Sim** (`/sim`) | live camera of the running sim (click a thumbnail to switch), the harness frame with SAM 3 boxes in the corner; after the run, its recording with a seek bar | policy graph, following the live run or the recording |
 | **Real** (`/real`) | recording of a real-arm run, the harness frame in the corner | policy graph, following the video's clock |
-| **3D reconstruction** (`/recon`) | placeholder: `static/recon.html` | |
+| **3D reconstruction** (`/recon`) | 1. iPhone LiDAR scan video → fused table scene (three.js, drag to orbit) | 2. per object: Orbbec + SAM 3 → SAM 3D mesh → MuJoCo asset |
 
 In the graph each node is a block: blue = perception, green = action. The running node glows; a finished step
 flashes green (found / picked / ...) or red (missed / not_found / ...). Green routes are success outcomes, red
@@ -60,4 +60,5 @@ ui/real_input/
 | `gap_watch.py` | launcher: runs a gap harness with logging hooks |
 | `server.py` | HTTP server: pages, `/api/trace`, `/api/live`, `/api/real`, camera frames, run frames, video with range requests |
 | `static/index.html`, `app.js`, `style.css` | the Sim and Real pages (one page, mode from the URL) |
-| `static/recon.html` | the 3D reconstruction placeholder |
+| `static/recon.html`, `recon.js`, `recon.css` | the 3D reconstruction page. Presenting: `1` / `2` jump to a section, ← / → switch object, space pauses rotation. three.js comes from jsDelivr, so the page needs internet |
+| `static/recon/`, `build_recon_assets.py` | the web copies it loads (GLB scene, object meshes, H.264 videos, ~23 MB); rebuild with `tooling/.venv/bin/python ui/build_recon_assets.py .` |

@@ -1,0 +1,61 @@
+/* 3D reconstruction page: built to be presented, one section per screen */
+.task h1 { font-size: clamp(20px, 2.2vw, 30px) }
+.task-tag { color: #a9c9f5; background: var(--perceive-fill); border-color: #2f5a8f }
+
+.flow-strip { list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 16px 0 6px; padding: 0 }
+.flow-strip li { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; cursor: pointer;
+  transition: border-color .2s, background .2s }
+.flow-strip li:hover { border-color: #4a545e }
+.flow-strip li:not(:last-child)::after { content: "›"; position: absolute; right: -10px; top: 50%; transform: translateY(-52%);
+  color: var(--good); font: 600 20px var(--mono); z-index: 1 }
+.flow-strip b { display: block; font: 600 14px var(--mono) }
+.flow-strip span { font: 12px var(--mono); color: var(--muted) }
+.flow-strip li.end { background: var(--good-fill); border-color: #2f7a44; cursor: default }
+.flow-strip li.end b { color: var(--good) }
+.flow-strip li.hot { border-color: var(--accent); background: var(--accent-fill) }
+
+.stage { height: 100vh; min-height: 640px; padding: 22px 0 18px; scroll-margin-top: 0; display: flex; flex-direction: column }
+.stage h2 { font: 600 clamp(18px, 1.8vw, 24px) var(--mono); margin: 0 0 14px; display: flex; align-items: center; gap: 12px }
+.num { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--text); color: var(--bg); font-size: 16px }
+
+.card.media, .card.panel { margin: 0; display: flex; flex-direction: column }
+.seg { display: inline-flex; gap: 4px; flex: none }
+.seg button, .objs button { font: 500 12.5px var(--mono); color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+  padding: 4px 12px; cursor: pointer }
+.seg button.on, .objs button.on { color: #0d1013; background: var(--text); border-color: var(--text) }
+.arrow { align-self: center; font: 600 28px var(--mono); color: var(--good) }
+
+.scene-grid { display: grid; grid-template-columns: minmax(0, .62fr) auto minmax(0, 1.6fr); gap: 14px; flex: 1; min-height: 0 }
+.scene-grid > .card { min-height: 0 }
+.vid { position: relative; flex: 1; background: #000; min-height: 0 }
+.vid video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+.viewer { position: relative; flex: 1; min-height: 0; background: radial-gradient(ellipse at 50% 40%, #1d242b, #07090b 75%); cursor: grab }
+.viewer:active { cursor: grabbing }
+.asset-grid > .card { min-height: 0 }
+.viewer canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block }
+.loading { position: absolute; inset: 0; display: grid; place-items: center; font: 13px var(--mono); color: var(--muted) }
+
+.facts { list-style: none; display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 0; margin: 14px 4px 0; font: 15px var(--mono); color: var(--muted) }
+.facts b { color: var(--text) }
+
+.objs { display: flex; gap: 8px; margin-bottom: 12px }
+.objs button { font-size: 14px; padding: 6px 16px; border-radius: 10px }
+.panel-img { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: #000 }
+.panel-img img { display: block; width: 100%; height: auto; max-height: 30vh; object-fit: contain }
+q { color: var(--accent); quotes: "'" "'" }
+
+.asset-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 14px; margin-top: 14px; flex: 1; min-height: 0 }
+.mj { display: flex; flex-direction: column; gap: 12px; padding: 14px 18px; flex: 1 }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 }
+.stats div { background: var(--card-head); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px }
+.stats dt { font: 11px var(--mono); color: var(--muted) }
+.stats dd { margin: 0; font: 600 18px var(--mono) }
+.xml { margin: 0; flex: 1; overflow: auto; font: 11.5px/1.55 var(--mono); color: #aab3bc; background: #0a0c0e; border: 1px solid var(--line);
+  border-radius: 10px; padding: 12px 14px; white-space: pre }
+.xml .t { color: var(--perceive) } .xml .a { color: var(--accent) }
+
+@media (max-width: 1000px) {
+  .stage { height: auto } .viewer { min-height: 50vh } .vid { min-height: 50vh }
+  .scene-grid, .asset-grid { grid-template-columns: minmax(0, 1fr) } .arrow { transform: rotate(90deg) }
+  .flow-strip { grid-template-columns: repeat(3, minmax(0, 1fr)) } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}

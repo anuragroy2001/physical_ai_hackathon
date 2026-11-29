@@ -1,0 +1,54 @@
+{
+ "wooden_cube": {
+  "det": "20261129_142331_det1",
+  "score": 0.9573037028312683,
+  "depth_mm": 314.0,
+  "elapsed_s": 229.6375041249994,
+  "size_m": [
+   0.0614,
+   0.0615,
+   0.0613
+  ],
+  "faces": 19656,
+  "xml": "<mujoco model=\"20261129_142331_det1\">\n  <asset>\n    <mesh name=\"20261129_142331_det1_mesh\" file=\"mesh.obj\" inertia=\"convex\" maxhullvert=\"64\"/>\n    <texture name=\"20261129_142331_det1_tex\" type=\"2d\" file=\"texture.png\"/>\n    <material name=\"20261129_142331_det1_mat\" texture=\"20261129_142331_det1_tex\" specular=\"0.1\"/>\n  </asset>\n  <worldbody>\n    <body name=\"20261129_142331_det1\" pos=\"0.000 0.000 0.020\">\n      <freejoint name=\"20261129_142331_det1_free\"/>\n      <geom name=\"20261129_142331_det1_geom\" type=\"mesh\" mesh=\"20261129_142331_det1_mesh\" material=\"20261129_142331_det1_mat\" density=\"100.0\" friction=\"1 0.01 0.001\"/>\n    </body>\n  </worldbody>\n</mujoco>\n"
+ },
+ "plastic_bowl": {
+  "det": "20261129_115958_det0",
+  "score": 0.8363074064254761,
+  "depth_mm": 377.0,
+  "elapsed_s": 198.13507029200264,
+  "size_m": [
+   0.1396,
+   0.1376,
+   0.0636
+  ],
+  "faces": 18857,
+  "xml": "<mujoco model=\"20261129_115958_det0\">\n  <asset>\n    <mesh name=\"20261129_115958_det0_mesh\" file=\"mesh.obj\" inertia=\"convex\" maxhullvert=\"64\"/>\n    <texture name=\"20261129_115958_det0_tex\" type=\"2d\" file=\"texture.png\"/>\n    <material name=\"20261129_115958_det0_mat\" texture=\"20261129_115958_det0_tex\" specular=\"0.1\"/>\n  </asset>\n  <worldbody>\n    <body name=\"20261129_115958_det0\" pos=\"0.000 0.000 0.020\">\n      <freejoint name=\"20261129_115958_det0_free\"/>\n      <geom name=\"20261129_115958_det0_geom\" type=\"mesh\" mesh=\"20261129_115958_det0_mesh\" material=\"20261129_115958_det0_mat\" density=\"100.0\" friction=\"1 0.01 0.001\"/>\n    </body>\n  </worldbody>\n</mujoco>\n"
+ },
+ "metal_bowl": {
+  "det": "20261129_115908_det0",
+  "score": 0.7006968259811401,
+  "depth_mm": 346.0,
+  "elapsed_s": 189.54041412500374,
+  "size_m": [
+   0.1413,
+   0.1606,
+   0.068
+  ],
+  "faces": 19173,
+  "xml": "<mujoco model=\"20261129_115908_det0\">\n  <asset>\n    <mesh name=\"20261129_115908_det0_mesh\" file=\"mesh.obj\" inertia=\"convex\" maxhullvert=\"64\"/>\n    <texture name=\"20261129_115908_det0_tex\" type=\"2d\" file=\"texture.png\"/>\n    <material name=\"20261129_115908_det0_mat\" texture=\"20261129_115908_det0_tex\" specular=\"0.1\"/>\n  </asset>\n  <worldbody>\n    <body name=\"20261129_115908_det0\" pos=\"0.000 0.000 0.020\">\n      <freejoint name=\"20261129_115908_det0_free\"/>\n      <geom name=\"20261129_115908_det0_geom\" type=\"mesh\" mesh=\"20261129_115908_det0_mesh\" material=\"20261129_115908_det0_mat\" density=\"100.0\" friction=\"1 0.01 0.001\"/>\n    </body>\n  </worldbody>\n</mujoco>\n"
+ },
+ "tissue_ball": {
+  "det": "20261129_115332_det0",
+  "score": 0.6083725094795227,
+  "depth_mm": 321.0,
+  "elapsed_s": 132.21790049999254,
+  "size_m": [
+   0.0821,
+   0.0636,
+   0.055
+  ],
+  "faces": 17958,
+  "xml": "<mujoco model=\"20261129_115332_det0\">\n  <asset>\n    <mesh name=\"20261129_115332_det0_mesh\" file=\"mesh.obj\" inertia=\"convex\" maxhullvert=\"64\"/>\n    <texture name=\"20261129_115332_det0_tex\" type=\"2d\" file=\"texture.png\"/>\n    <material name=\"20261129_115332_det0_mat\" texture=\"20261129_115332_det0_tex\" specular=\"0.1\"/>\n  </asset>\n  <worldbody>\n    <body name=\"20261129_115332_det0\" pos=\"0.000 0.000 0.020\">\n      <freejoint name=\"20261129_115332_det0_free\"/>\n      <geom name=\"20261129_115332_det0_geom\" type=\"mesh\" mesh=\"20261129_115332_det0_mesh\" material=\"20261129_115332_det0_mat\" density=\"100.0\" friction=\"1 0.01 0.001\"/>\n    </body>\n  </worldbody>\n</mujoco>\n"
+ }
+}
