@@ -43,7 +43,7 @@
       <figure class="card media">
         <div class="card-head"><span class="path"><b>iPhone LiDAR scan</b></span>
           <span class="seg" id="vid-seg"><button class="on" data-v="depth">depth</button><button data-v="rgb">rgb</button></span></div>
-        <div class="vid"><video id="scan-video" src="/static/recon/scan_depth.mp4" autoplay muted loop playsinline></video></div>
+        <div class="vid"><video id="scan-video" src="/static/recon/scan_depth.mp4" autoplay muted loop playsinline onloadedmetadata="this.playbackRate = 2"></video></div>
       </figure>
       <span class="arrow" aria-hidden="true">→</span>
       <figure class="card media">

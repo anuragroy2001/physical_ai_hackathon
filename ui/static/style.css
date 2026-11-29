@@ -130,3 +130,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 Inte
 .srcbar button:disabled { opacity: .4; cursor: default }
 .srcbar .muted { font: 12px var(--mono); margin-left: 6px }
 .srcbar + .video-wrap { margin-top: 10px }
+.srcbar select { font: 500 12.5px var(--mono); color: var(--text); background: var(--card-head); border: 1px solid var(--line); border-radius: 8px;
+  padding: 4px 8px; max-width: 100%; min-width: 0 }
+.srcbar { flex-wrap: wrap }
+.cam video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #000 }

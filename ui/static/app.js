@@ -6,8 +6,11 @@ const fmtS = (s) => (s == null ? "" : s < 60 ? `${s.toFixed(1)} s` : `${Math.flo
 let events = [], tracePath = "";
 let serverSkew = 0;
 const qs = new URLSearchParams(location.search);
-const MODE = location.pathname.startsWith("/real") ? "real" : "sim";
-const FRAME_BASE = MODE === "real" ? "/real/run/" : "/run/";
+// "/real" on the server, "real.html" on the published static copy (ui/build_site.py, GitHub Pages)
+const MODE = (location.pathname.split("/").filter(Boolean).pop() || "").startsWith("real") ? "real" : "sim";
+const STATIC = window.STATIC_SITE === true;  // no server: recorded runs from api/*.json, no live mode
+const SPEED = 2;  // recorded videos play at 2x (the player's own menu can still change it)
+let frameBase = "/run/";  // where a run's harness frames are served from (per episode for recorded runs)
 const AT = qs.get("at") ? Number(qs.get("at")) : null;  // ?at=120: show a recorded run 120 s in
 
 // ------------------------------------------------------------------ model
@@ -25,7 +28,7 @@ function build() {
   for (const e of events) {
     const s = stepFor(e.step);
     switch (e.event) {
-      case "start": m.task = e.task; m.started = e.t; break;
+      case "start": m.task = e.task; m.started = e.t; m.timing = e.timing; break;
       case "limits": m.limits = e; break;
       case "run_directory": m.runDir = e.path; break;
       case "gemini_request": m.pending = { t: e.t, kind: e.kind }; if (!s) m.plan.push({ req: e }); else s.acts.push({ t: e.t, k: "think", ic: "✦", tx: "asking Gemini…" }); break;
@@ -121,7 +124,7 @@ function render() {
   let state = "idle", label = "idle";
   if (m.result) { state = m.result.status === "success" ? "success" : "failure"; label = m.result.status.replace("_", " "); }
   else if (m.exit) { state = "failure"; label = "stopped"; }
-  else if (m.graph) { state = "running"; label = MODE === "real" ? "recording" : replayAt != null ? "replay" : "running"; }
+  else if (m.graph) { state = "running"; label = playback() ? "recording" : replayAt != null ? "replay" : "running"; }
   else if (events.length) { state = "planning"; label = "planning"; }
   $("pill").className = `pill ${state}`; $("pill").textContent = label;
 
@@ -129,10 +132,11 @@ function render() {
   const p = m.plan.filter((x) => x.res), psecs = p.reduce((a, x) => a + (x.res.seconds || 0), 0);
   const parts = [];
   if (!m.graph) parts.push(`planner: Gemini writing the policy graph${m.pending ? ` … ${fmtS(now - m.pending.t)}` : ""}`);
-  else parts.push(`planner: Gemini wrote ${Object.keys(m.graph.nodes).length} nodes in ${fmtS(psecs)}`);
+  else parts.push(p.length ? `planner: Gemini wrote ${Object.keys(m.graph.nodes).length} nodes in ${fmtS(psecs)}`
+                            : `policy graph: ${Object.keys(m.graph.nodes).length} nodes (planning time not logged)`);
   if (m.current) parts.push(`executor: step ${m.current.n} · ${m.current.node} · ${fmtS(now - m.current.t0)}`);
   else if (m.result) parts.push(`executor: ${m.result.status} after ${m.result.steps} steps · ${m.result.placed ?? 0} placed · ${m.result.attempts ?? 0} grasps`);
-  if (m.started) parts.push(`${fmtS((m.exit ? m.exit.t : now) - m.started)} · SAM 3 ×${m.samCalls}`);
+  if (m.started) parts.push(`${fmtS(Math.max(0, (m.exit ? m.exit.t : now) - m.started))}${m.samCalls ? ` · SAM 3 ×${m.samCalls}` : ""}`);
   $("logline").textContent = parts.join("  …  ");
 
   renderRollout(m, now);
@@ -158,23 +162,25 @@ function renderRollout(m, now) {
     const a = live ? s.acts[s.acts.length - 1] : null;
     head = `<span class="path">step ${s?.n ?? ""} · <b>${esc(s?.node)}</b> <span class="muted">(${esc(s?.skill)})</span></span><span class="secs">${live ? fmtS(now - s.t0) : fmtS(s?.seconds)}</span>`;
     view = viewHTML(visitFrame(s) || lastView, { tag: true });
-    foot = live ? `<span class="chip live">running</span><span class="doing">${a ? `${a.ic} ${a.tx}` : "starting…"}</span>`
+    foot = live ? `<span class="chip live">running</span><span class="doing">${a ? `${a.ic} ${a.tx}` : esc(m.skills[s.skill]?.description || "starting…")}</span>`
       : `${chip(s?.outcome, s?.next, m)}<span class="doing">${esc(s?.detail || "")}</span>`;
   }
   $("rollout").className = cls;
   setHTML($("now-head"), head);
   const f = visitFrame(m.current) || lastView;
-  setHTML($("inset"), f && f.file && (MODE === "sim" || real.hasRun) ? viewHTML(f, { small: true }) : "");
+  setHTML($("inset"), f && f.file ? viewHTML(f, { small: true }) : "");
   setHTML($("now-foot"), foot);
 }
 
 // ------------------------------------------------------------------ graph: one row per phase, typed nodes, routes
 
-const GOOD = ["found", "picked", "dropped", "confirmed"];
-const BAD = ["missed", "not_found", "gave_up", "rejected", "fault"];
+const GOOD = ["found", "picked", "dropped", "confirmed", "holding", "placed", "none_left"];
+const BAD = ["missed", "not_found", "gave_up", "rejected", "fault", "unreachable", "exhausted"];
 // which row (phase) and which kind a skill belongs to; unknown skills get their own row
-const PHASE = { find_bowl: "locate", find_tissue: "perceive", pick_tissue: "grasp", drop_in_bowl: "place", verify_in_bowl: "place" };
-const KIND = { find_bowl: "perceive", find_tissue: "perceive", verify_in_bowl: "perceive", pick_tissue: "act", drop_in_bowl: "act" };
+const PHASE = { find_bowl: "locate", find_tissue: "perceive", pick_tissue: "grasp", drop_in_bowl: "place", verify_in_bowl: "place",
+                locate_bins: "locate", find_item: "perceive", pick_item: "grasp", place_item: "place" };      // sort_table
+const KIND = { find_bowl: "perceive", find_tissue: "perceive", verify_in_bowl: "perceive", pick_tissue: "act", drop_in_bowl: "act",
+               locate_bins: "perceive", find_item: "perceive", pick_item: "act", place_item: "act" };
 const NW = 168, NH = 50, GAP = 44, PADX = 18, PADT = 30, PADB = 16, ROWGAP = 30, MARGIN = 20;
 let layout = null, layoutKey = "", seenEnds = 0, flashes = {};
 
@@ -245,9 +251,10 @@ function computeLayout(graph) {
 
 function renderFlow(m, now) {
   const flow = $("flow");
-  $("graph-path").textContent = m.runDir ? `${m.runDir.split("/").slice(-3).join("/")}/graph.json` : "policy graph";
+  $("graph-path").textContent = src === "ep" && ep ? `media/${MODE === "real" ? "real_video" : "sim_rollout"}/${ep.id}/run/graph.json`
+    : m.runDir ? `${m.runDir.split("/").slice(-3).join("/")}/graph.json` : "policy graph";
   if (!m.graph) {
-    setHTML($("blocks"), MODE === "real" && !allEvents.length ? `<div class="planning-msg">▸ no graph log yet: add trace.jsonl or run/ to ${esc(real.folder || "ui/real_input/")}</div>`
+    setHTML($("blocks"), MODE === "real" && !allEvents.length ? `<div class="planning-msg">▸ no real run loaded: add one to media/real_video with ui/add_episode.py</div>`
       : `<div class="planning-msg">▸ waiting for the planner<span class="dots"></span></div>`);
     $("edges").innerHTML = ""; flow.style.height = "360px"; layout = null; layoutKey = ""; return;
   }
@@ -340,7 +347,7 @@ function viewHTML(f, opts = {}) {
     g += `<line x1="${ax}" y1="${ay}" x2="${tx}" y2="${ty}" stroke="#f2b544" stroke-width="${w}" stroke-dasharray="8 6"/>
       <circle cx="${tx}" cy="${ty}" r="18" fill="none" stroke="#f2b544" stroke-width="${w}"/><circle cx="${ax}" cy="${ay}" r="6" fill="#f2b544"/>`;
   }
-  return `<img src="${FRAME_BASE}${encodeURIComponent(f.file)}" alt=""><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg>
+  return `<img src="${frameBase}${encodeURIComponent(f.file)}" alt=""><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}</svg>
     ${opts.tag ? `<span class="tag">${esc(f.file)}</span>` : ""}`;
 }
 
@@ -358,6 +365,7 @@ function chip(outcome, node, m) {
 let mainCam = null;  // the camera shown big on the sim page (click a thumbnail to switch)
 function renderLive(l) {
   const cams = $("cams");
+  if (cams.dataset.rec) { renderLiveState(l); return; }  // the strip shows a recorded run's videos
   if (!mainCam || !l.cameras.includes(mainCam)) mainCam = l.cameras.find((c) => /overview/.test(c)) || l.cameras[0] || null;
   const main = $("live-img");
   if (mainCam && !main.dataset.busy) {
@@ -381,6 +389,9 @@ function renderLive(l) {
     next.onerror = () => delete img.dataset.busy;
     next.src = `/cam/${encodeURIComponent(fig.dataset.name)}.jpg?${Date.now()}`;
   }
+  renderLiveState(l);
+}
+function renderLiveState(l) {
   $("station").textContent = l.station || "station…";
   const kv = [];
   if (l.arm && !l.arm.error) {
@@ -401,9 +412,16 @@ let allEvents = [];
 let replayAt = AT;            // seconds after the run started that the page shows; null = live
 let replayTimer = null;
 function clock() { return replayAt != null && allEvents.length ? allEvents[0].t + replayAt : Date.now() / 1000 - serverSkew; }
-function cut() { events = replayAt != null && allEvents.length ? allEvents.filter((e) => e.t <= allEvents[0].t + replayAt) : allEvents; }
+// The events up to the moment shown. With a video playing, the task and the graph are shown from its first frame
+// even when the video starts before the run (a real recording usually does).
+function cut() {
+  if (replayAt == null || !allEvents.length) { events = allEvents; return; }
+  const until = allEvents[0].t + replayAt, always = playback() ? ["start", "graph", "limits"] : [];
+  events = allEvents.filter((e) => e.t <= until || always.includes(e.event));
+}
 
 async function pollTrace() {
+  if (src === "ep") return;
   try {
     const r = await (await fetch(`/api/trace?since=${allEvents.length}`)).json();
     serverSkew = Date.now() / 1000 - r.now;
@@ -431,87 +449,169 @@ function stopReplay() {
   clearInterval(replayTimer); replayTimer = null; replayAt = null;
   $("replay").textContent = "↻ replay"; cut(); render();
 }
-// ---- real page: a recorded run; the graph follows the video's clock (when the log has timestamps)
-const real = { folder: "", video: null, offset: 0, timed: false, n: -1, hasRun: false };
-async function pollReal() {
-  try {
-    const r = await (await fetch("/api/real")).json();
-    real.folder = r.folder; real.offset = r.offset_s || 0; real.timed = r.timed; real.hasRun = !!r.has_run;
-    const v = $("real-video");
-    if (r.video && v.dataset.src !== r.video) { v.dataset.src = r.video; v.src = r.video; }
-    $("real-view").hidden = !r.video;
-    $("real-help").hidden = !!(r.video && r.events.length);
-    $("real-help").textContent = `${!r.video ? "No recording yet. " : ""}${!r.events.length ? "No graph log yet. " : ""}\n${r.help}`;
-    if (r.events.length !== real.n) { real.n = r.events.length; allEvents = r.events; layoutKey = ""; seenEnds = 0; flashes = {}; }
-    syncReal();
-  } catch {}
+// ---- sources: what the left video shows and which run the graph is.
+//   live  sim only: the live camera and the running trace
+//   rec   sim only: this run's recording (sim_robot/tools/recorder.py), once the run has ended
+//   ep    a recorded run from media/sim_rollout or media/real_video (ui/add_episode.py), video + its own graph log
+// For rec and ep the graph follows the video: video frame i of a camera was taken at times[camera][i] (wall clock);
+// a video without frame times (real) maps video time t to t0 + t.
+let src = "live", rec = null, ep = null, userPicked = false, epList = [];
+function playback() { return src === "rec" ? rec : src === "ep" ? ep : null; }
+function camOf(p) { return p.videos[mainCam] ? mainCam : Object.keys(p.videos)[0]; }
+function wallAt(p, ct) {
+  const times = p.times && p.times[camOf(p)];
+  if (times && times.length) return times[Math.min(times.length - 1, Math.max(0, Math.floor(ct * (p.fps || 2))))];
+  return p.t0 + ct;
 }
-function syncReal() {
+function syncThumbs() {
   const v = $("real-video");
-  replayAt = real.timed && v.src ? Math.max(0, v.currentTime + real.offset) : null;
+  $("cams").querySelectorAll("video").forEach((t) => {
+    if (t.playbackRate !== v.playbackRate) t.playbackRate = v.playbackRate;
+    if (Math.abs(t.currentTime - v.currentTime) > 0.3 * Math.max(1, v.playbackRate)) t.currentTime = v.currentTime;
+    if (v.paused && !t.paused) t.pause();
+    if (!v.paused && t.paused) t.play().catch(() => {});
+  });
+}
+function sync() {
+  const p = playback();
+  if (p) syncThumbs();
+  if (!p || !allEvents.length) return;
+  replayAt = wallAt(p, $("real-video").currentTime) - allEvents[0].t;
   cut(); render();
 }
-
-// ---- sim page: live camera while the run goes; afterwards the run's recording (sim_robot/tools/recorder.py), with a
-// seek bar, and the graph follows the video. Video frame i of a camera was taken at rec.times[camera][i].
-let simSrc = "live", rec = null, userPickedSrc = false;
+function resetGraph() { layoutKey = ""; seenEnds = 0; flashes = {}; }
+function showSource() {
+  const v = $("real-video"), p = playback();
+  if (p && !p.videos[mainCam]) mainCam = Object.keys(p.videos).find((c) => /overview/.test(c)) || Object.keys(p.videos)[0];
+  $("srcbar").hidden = false;
+  $("srcbar").querySelectorAll("button").forEach((b) => {
+    b.hidden = MODE === "real" || STATIC;
+    b.classList.toggle("on", b.dataset.src === src);
+    if (b.dataset.src === "rec") b.disabled = !rec;
+  });
+  $("ep-select").value = src === "ep" ? ep.id : "";
+  v.hidden = !p; $("live-img").hidden = !!p || MODE === "real" || STATIC;
+  // a recorded run: the live cameras and live robot state below would show something else, so hide them and
+  // switch between this run's own videos with buttons instead
+  // A recorded run keeps the three-camera strip, but with that run's own videos, kept in step with the big one
+  // (click one to make it the big view); the live robot state below is hidden, it would show something else.
+  for (const id of ["kv", "station"]) $(id).hidden = !!p || MODE === "real" || STATIC;
+  const strip = $("cams"), cams = p ? Object.keys(p.videos) : [];
+  strip.hidden = MODE === "real" || (p && cams.length < 2);
+  if (p && cams.length > 1) {
+    const key = cams.map((c) => p.videos[c]).join();
+    if (strip.dataset.rec !== key) {
+      strip.dataset.rec = key;
+      strip.innerHTML = cams.map((c) => `<figure class="cam" data-name="${esc(c)}"><video muted playsinline preload="auto" src="${p.videos[c]}"></video><figcaption>${esc(c)}</figcaption></figure>`).join("");
+      strip.querySelectorAll("video").forEach((t) => { t.defaultPlaybackRate = SPEED; t.playbackRate = $("real-video").playbackRate; });
+    }
+    strip.querySelectorAll("figure").forEach((f) => f.classList.toggle("main", f.dataset.name === camOf(p)));
+  } else if (strip.dataset.rec) { strip.dataset.rec = ""; strip.innerHTML = ""; }
+  frameBase = src === "ep" ? ep.frames : "/run/";
+  if (p) {
+    const url = p.videos[camOf(p)];
+    if (v.dataset.src !== url) {
+      const keep = v.dataset.src && v.dataset.ep === (ep?.id || "rec") ? v.currentTime : Number(qs.get("t") || 0);
+      v.dataset.src = url; v.dataset.ep = ep?.id || "rec"; v.src = url;
+      v.addEventListener("loadedmetadata", () => { v.currentTime = keep; }, { once: true });
+    }
+  } else { v.pause(); replayAt = null; cut(); render(); }
+  $("rec-note").textContent = src === "ep" ? (ep.timing === "exact" ? "timed log" : "timing estimated from step durations")
+    : src === "rec" ? `this run: ${rec.folder.split("/").pop()}`
+    : MODE === "sim" ? (rec ? "this run's recording is ready" : "recording appears when the run ends (recorder.py running)") : "";
+  sync();
+}
+async function loadEpisode(id) {
+  try {
+    const r = await fetch(STATIC ? `api/episode-${MODE}-${encodeURIComponent(id)}.json` : `/api/episode?kind=${MODE}&id=${encodeURIComponent(id)}`);
+    if (!r.ok) return;
+    ep = await r.json(); src = "ep"; userPicked = true;
+    allEvents = ep.events; tracePath = `episode:${id}`; resetGraph();
+    showSource();
+  } catch {}
+}
+async function loadEpisodeList() {
+  try { epList = await (await fetch(STATIC ? `api/episodes-${MODE}.json` : `/api/episodes?kind=${MODE}`)).json(); } catch { return; }
+  const folder = MODE === "real" ? "media/real_video" : "media/sim_rollout";
+  const opts = [`<option value="">${epList.length ? `▾ recorded runs (${epList.length})` : `no recorded runs in ${folder}`}</option>`]
+    .concat(epList.map((e) => `<option value="${esc(e.id)}">${e.featured ? "★ " : ""}${esc(e.start || e.id)} · ${esc((e.result?.status || "") + (e.result?.attempts != null ? `, ${e.result.attempts} grasps` : ""))}${e.timing === "approximate" ? " · ~timing" : ""}</option>`));
+  const sel = $("ep-select"), cur = sel.value;
+  sel.innerHTML = opts.join(""); sel.value = cur;
+  if (MODE === "real") {
+    $("real-help").hidden = epList.length > 0;
+    $("real-help").textContent = "No real runs yet. Add one (video + its pick_gap run directory, ideally its gap_watch trace):\n\n"
+      + "  cd real_robot\n  uv run python ../ui/add_episode.py real --video run.mp4 --run runs/<time> --trace ../ui/runs/<time>.jsonl\n\n"
+      + "It lands in media/real_video/<id>/ and shows up here.";
+    $("real-view").hidden = !epList.length;
+    if (!ep && epList.length) loadEpisode(qs.get("ep") || epList[0].id);
+  } else if (!ep && qs.get("ep")) loadEpisode(qs.get("ep"));
+  else if (!ep && !userPicked && !liveRunning()) {   // nothing running live: open the featured run (or the newest)
+    const f = epList.find((e) => e.featured) || epList[0];
+    if (f) loadEpisode(f.id).then(() => { userPicked = false; });
+  }
+}
+// a live run is going: its trace has events, no end yet, and the last one is under a minute old
+function liveRunning() {
+  if (STATIC || src === "ep" || !allEvents.length) return false;
+  const last = allEvents[allEvents.length - 1];
+  return !allEvents.some((e) => e.event === "result" || e.event === "exit") && Date.now() / 1000 - serverSkew - last.t < 60;
+}
+function goLive() {
+  if (src === "ep") { allEvents = []; tracePath = ""; resetGraph(); }
+  src = "live"; ep = null; userPicked = true; showSource(); pollTrace();
+}
+function goRec() {
+  if (!rec) return;
+  if (src === "ep") { allEvents = []; tracePath = ""; resetGraph(); }
+  src = "rec"; ep = null; userPicked = true; showSource(); pollTrace();
+}
 async function pollSimRecording() {
-  if (MODE !== "sim" || !allEvents.length) return;
+  if (MODE !== "sim" || src === "ep" || !allEvents.length) return;
   try {
     const r = await (await fetch("/api/sim_recording")).json();
     const changed = JSON.stringify(r?.videos) !== JSON.stringify(rec?.videos);
     rec = r && Object.keys(r.videos || {}).length ? r : null;
     const finished = allEvents.some((e) => e.event === "result" || e.event === "exit");
-    if (rec && finished && !userPickedSrc && simSrc === "live") setSimSrc("rec");
-    else if (changed) setSimSrc(simSrc);
+    if (rec && finished && !userPicked && src === "live") { src = "rec"; showSource(); }
+    else if (changed) showSource();
   } catch {}
 }
-function recCam() { return rec && (rec.videos[mainCam] ? mainCam : Object.keys(rec.videos)[0]); }
-function setSimSrc(src) {
-  simSrc = src === "rec" && rec ? "rec" : "live";
-  const v = $("real-video"), recording = simSrc === "rec";
-  $("srcbar").hidden = false;
-  $("srcbar").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.src === simSrc); if (b.dataset.src === "rec") b.disabled = !rec; });
-  $("rec-note").textContent = rec ? `recording ${rec.folder.split("/").pop()}` : "recording appears when the run ends (needs sim_robot/tools/recorder.py running)";
-  v.hidden = !recording; $("live-img").hidden = recording;
-  if (recording) {
-    const url = rec.videos[recCam()];
-    if (v.dataset.src !== url) { const t = v.currentTime || 0; v.dataset.src = url; v.src = url; v.addEventListener("loadedmetadata", () => { v.currentTime = t; }, { once: true }); }
-  } else { v.pause(); replayAt = null; }
-  syncSim();
-}
-function syncSim() {
-  if (MODE !== "sim" || simSrc !== "rec" || !rec || !allEvents.length) return;
-  const v = $("real-video"), times = rec.times[recCam()] || [];
-  if (!times.length) return;
-  const i = Math.min(times.length - 1, Math.max(0, Math.floor(v.currentTime * (rec.fps || 2))));
-  replayAt = times[i] - allEvents[0].t;
-  cut(); render();
-}
-$("srcbar").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) { userPickedSrc = true; setSimSrc(b.dataset.src); } });
+$("srcbar").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled) return;
+  b.dataset.src === "live" ? goLive() : goRec();
+});
+$("ep-select").addEventListener("change", (e) => { if (e.target.value) loadEpisode(e.target.value); else if (MODE === "sim") goLive(); });
 
 $("replay").addEventListener("click", () => {
-  if (MODE === "real" || simSrc === "rec") { const v = $("real-video"); v.currentTime = 0; v.play(); return; }
+  if (playback()) { const v = $("real-video"); v.currentTime = 0; v.play(); return; }
   replayTimer ? stopReplay() : replay();
 });
-$("cams").addEventListener("click", (e) => { const f = e.target.closest("figure"); if (f) { mainCam = f.dataset.name; if (simSrc === "rec") setSimSrc("rec"); } });
+$("cams").addEventListener("click", (e) => { const f = e.target.closest("figure"); if (f) { mainCam = f.dataset.name; if (playback()) showSource(); } });
 document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.page === MODE));
 
 async function pollLive() {
   try { renderLive(await (await fetch("/api/live")).json()); } catch {}
 }
+$("real-video").defaultPlaybackRate = SPEED;   // kept when the source changes
+$("real-video").playbackRate = SPEED;
+["timeupdate", "seeked", "play", "pause", "ratechange"].forEach((ev) => $("real-video").addEventListener(ev, sync));
+setTimeout(loadEpisodeList, MODE === "sim" ? 900 : 0); setInterval(loadEpisodeList, 10000);
 if (MODE === "real") {
   for (const id of ["cams", "kv", "station", "live-img"]) $(id).hidden = true;
-  $("real-video").hidden = false;
   $("replay").textContent = "↻ play from start";
-  ["timeupdate", "seeked", "play", "pause"].forEach((ev) => $("real-video").addEventListener(ev, syncReal));
-  if (qs.get("t")) $("real-video").addEventListener("loadedmetadata", (e) => { e.target.currentTime = Number(qs.get("t")); }, { once: true });  // ?t=60
-  pollReal(); setInterval(pollReal, 5000); setInterval(syncReal, 250);
+  src = "ep"; $("srcbar").hidden = false;
+  $("srcbar").querySelectorAll("button").forEach((b) => (b.hidden = true));
+  setInterval(sync, 250);
+} else if (STATIC) {   // published copy: recorded runs only
+  src = "ep"; $("srcbar").hidden = false;
+  $("srcbar").querySelectorAll("button").forEach((b) => (b.hidden = true));
+  for (const id of ["kv", "station", "live-img"]) $(id).hidden = true;
+  setInterval(sync, 250);
 } else {
   pollTrace(); pollLive();
-  setInterval(pollTrace, 800);
+  setInterval(() => { if (src !== "ep") pollTrace(); }, 800);
   setInterval(pollLive, 250);
-  ["timeupdate", "seeked", "play", "pause"].forEach((ev) => $("real-video").addEventListener(ev, syncSim));
-  setTimeout(() => { setSimSrc("live"); pollSimRecording(); }, 600);
+  setTimeout(() => { if (src !== "ep") showSource(); pollSimRecording(); }, 600);
   setInterval(pollSimRecording, 3000);
 }

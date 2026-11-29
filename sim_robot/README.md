@@ -118,13 +118,6 @@ Last run (2026-11-29, 4.5 cm tissue, friction 4.0, noslip on, twice): the tissue
 a drop does not bounce (it lands on its side, so its origin settles at 17 mm with only table contacts); the bowl
 slides 64-65 mm when the jaw pushes it.
 
-A scripted pick and place from ground truth, to make a demo episode or to check the scene end to end (not a policy:
-it reads positions from the scene socket). Run it with the recorder on:
-
-```sh
-uv run --project ../real_robot python checks/scripted_demo.py
-```
-
 `tools/tune_colours.py` re-matches the table and arm colours to real camera pixels (targets in `scene/environment.json`).
 
 ## Files
@@ -144,7 +137,6 @@ uv run --project ../real_robot python checks/scripted_demo.py
 | `tools/recorder.py` | records every episode (one per control lease, any harness): frames, MP4 per camera, state rows, an `index.html` replay |
 | `tools/tune_colours.py` | colour matching against the real captures |
 | `checks/physics_check.py` | rest, pick, place, drop and push checks with the real-size objects |
-| `checks/scripted_demo.py` | scripted pick and place of every tissue from ground truth, for demo episodes |
 
 ## Not modelled
 

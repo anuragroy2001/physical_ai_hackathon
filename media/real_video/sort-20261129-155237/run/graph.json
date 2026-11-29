@@ -1,0 +1,57 @@
+{
+  "start": "locate_bins",
+  "nodes": {
+    "locate_bins": {
+      "skill": "locate_bins",
+      "params": {},
+      "on": {
+        "found": "find_item",
+        "not_found": "fail_no_bins"
+      }
+    },
+    "find_item": {
+      "skill": "find_item",
+      "params": {},
+      "on": {
+        "found": "pick_item",
+        "none_left": "done_sorting"
+      }
+    },
+    "pick_item": {
+      "skill": "pick_item",
+      "params": {
+        "max_attempts": 12
+      },
+      "on": {
+        "holding": "place_item",
+        "missed": "find_item",
+        "unreachable": "find_item",
+        "exhausted": "fail_exhausted"
+      }
+    },
+    "place_item": {
+      "skill": "place_item",
+      "params": {},
+      "on": {
+        "placed": "find_item",
+        "unreachable": "fail_bin_unreachable"
+      }
+    },
+    "done_sorting": {
+      "end": "success",
+      "reason": "All items on the table have been sorted."
+    },
+    "fail_no_bins": {
+      "end": "failure",
+      "reason": "Could not locate the useful and rubbish bins."
+    },
+    "fail_exhausted": {
+      "end": "failure",
+      "reason": "Pick attempt limit reached before clearing the table."
+    },
+    "fail_bin_unreachable": {
+      "end": "failure",
+      "reason": "Target bin is unreachable while holding an item."
+    }
+  }
+}
