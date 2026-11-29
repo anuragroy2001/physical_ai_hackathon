@@ -1,0 +1,20 @@
+flowchart TD
+  locate_bins["locate_bins"]
+  find_item["find_item"]
+  pick_item["pick_item<br/>max_attempts=12"]
+  place_item["place_item"]
+  done_sorting(["success: All items on the table have been sorted."])
+  fail_no_bins(["failure: Could not locate the useful and rubbish bins."])
+  fail_exhausted(["failure: Pick attempt limit reached before clearing the table."])
+  fail_bin_unreachable(["failure: Target bin is unreachable while holding an item."])
+  locate_bins -- found --> find_item
+  locate_bins -- not_found --> fail_no_bins
+  find_item -- found --> pick_item
+  find_item -- none_left --> done_sorting
+  pick_item -- holding --> place_item
+  pick_item -- missed --> find_item
+  pick_item -- unreachable --> find_item
+  pick_item -- exhausted --> fail_exhausted
+  place_item -- placed --> find_item
+  place_item -- unreachable --> fail_bin_unreachable
+  start(( )) --> locate_bins

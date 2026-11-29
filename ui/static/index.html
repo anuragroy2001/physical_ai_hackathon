@@ -23,7 +23,7 @@
   <main class="cols">
     <section class="card" id="rollout" aria-label="Rollout">
       <div class="card-head" id="now-head"></div>
-      <div class="srcbar" id="srcbar" hidden><button type="button" data-src="live">● live</button><button type="button" data-src="rec">▶ recording</button><span class="muted" id="rec-note"></span></div>
+      <div class="srcbar" id="srcbar" hidden><button type="button" data-src="live">● live</button><button type="button" data-src="rec">▶ this run</button><select id="ep-select" aria-label="Recorded runs"></select><span class="muted" id="rec-note"></span></div>
       <div class="view video-wrap" id="real-view"><video id="real-video" controls playsinline muted hidden></video><img id="live-img" alt="live camera"><div class="inset" id="inset"></div></div>
       <pre class="real-help" id="real-help" hidden></pre>
       <div class="foot" id="now-foot"></div>
@@ -45,8 +45,8 @@
       </div>
     </section>
   </main>
-  <p class="caption">One graph written by Gemini before the run, walked by a local executor: SAM 3 finds the bowl and the tissues in the wrist camera,
-    visual servoing lines the gripper up. Failure routes loop back to look again; the run ends at a <span class="g">success</span> or <span class="r">failure</span> node.</p>
+  <p class="caption" id="caption">One graph written by Gemini before the run, walked by a local executor: SAM 3 finds the objects in the camera
+    frames, the arm moves to them, and failure routes loop back to look again. The run ends at a <span class="g">success</span> or <span class="r">failure</span> node.</p>
 </div>
 <script src="/static/app.js"></script>
 </body>
