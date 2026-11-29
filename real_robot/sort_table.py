@@ -82,6 +82,16 @@ async def plan(model: str, task: str) -> tuple[PolicyGraph, str]:
     return DEFAULT_GRAPH, "built-in default graph; Gemini's graph was rejected twice: " + "; ".join(problems)
 
 
+def load_taught(path: Path) -> dict[str, dict[str, Any]]:
+    """Taught bins; older files stored a bare [forward, left] position."""
+    if not path.is_file():
+        return {}
+    return {
+        k: v if isinstance(v, dict) else {"position": v}
+        for k, v in json.loads(path.read_text()).items()
+    }
+
+
 def print_event(event: dict[str, Any]) -> None:
     step = f"[{event['step']:2d}] {event['node']:<10}"
     if "end" in event:
@@ -128,6 +138,14 @@ async def main(
         Parameter(help="Record the gripper's position (held over a bin's centre, torque off) as that bin."),
     ] = None,
     bins_file: Annotated[Path, Parameter(help="Taught bin centres.")] = Path("taught_bins.json"),
+    learn_bin_offsets: Annotated[
+        bool,
+        Parameter(
+            help="After --teach-bin, with the arm out of view: store the camera's error "
+            "for each taught bin so the bin can be moved.",
+            negative=False,
+        ),
+    ] = False,
     offset_cm: Annotated[
         str, Parameter(help='Then shift camera positions by "forward,left" cm.')
     ] = "0,0",
@@ -155,12 +173,14 @@ async def main(
             arm_name = await station.resolve_arm_name(requested_arm)
             state = await station.arm(arm_name).state()
         tool, axis = state.tool.position, state.shoulder_pan_axis_position_meters
-        taught = json.loads(bins_file.read_text()) if bins_file.is_file() else {}
-        taught[teach_bin] = [tool[0] - axis[0], tool[1] - axis[1]]
+        taught = load_taught(bins_file)
+        taught[teach_bin] = {"position": [tool[0] - axis[0], tool[1] - axis[1]]}
         bins_file.write_text(json.dumps(taught, indent=2))
         print(
-            f"{teach_bin} bin taught at {taught[teach_bin][0] * 100:.1f} cm out, "
-            f"{taught[teach_bin][1] * 100:+.1f} cm left. Saved {bins_file}."
+            f"{teach_bin} bin taught at {taught[teach_bin]['position'][0] * 100:.1f} cm out, "
+            f"{taught[teach_bin]['position'][1] * 100:+.1f} cm left. Saved {bins_file}.\n"
+            "Now move the arm back to rest, out of the camera's view of the bin, and run "
+            "--learn-bin-offsets so the bin can be moved later."
         )
         return None
 
@@ -194,12 +214,32 @@ async def main(
         item_threshold=item_threshold,
         debug_directory=run_directory,
         reach_scale=reach_scale,
-        taught_bins={k: tuple(v) for k, v in json.loads(bins_file.read_text()).items()}
-        if bins_file.is_file() else None,
+        taught_bins=None if learn_bin_offsets else load_taught(bins_file),
         offset=tuple(float(v) / 100 for v in offset_cm.split(",")),  # type: ignore[arg-type]
     )
     fixed = FixedClassifier(item_types)
     classifier = GeminiClassifier(model, criteria, fallback=fixed) if classify == "gemini" else fixed
+
+    if learn_bin_offsets:
+        taught = load_taught(bins_file)
+        async with StationClient(server) as station:
+            frame = decode((await station.camera_jpeg(camera)).jpeg)
+        bins = perception.find_bins(frame)
+        for category, entry in taught.items():
+            if "position" not in entry:
+                continue
+            if category not in bins:
+                print(f"{category} bin not seen by the camera; offset not learnt.")
+                continue
+            seen = bins[category].table
+            entry["offset"] = [entry["position"][0] - seen[0], entry["position"][1] - seen[1]]
+            print(
+                f"{category} bin: camera says {seen[0] * 100:.1f}, {seen[1] * 100:+.1f} cm; taught "
+                f"{entry['position'][0] * 100:.1f}, {entry['position'][1] * 100:+.1f} cm; offset "
+                f"{entry['offset'][0] * 100:+.1f}, {entry['offset'][1] * 100:+.1f} cm. The bin can move now."
+            )
+        bins_file.write_text(json.dumps(taught, indent=2))
+        return None
 
     if look_only:
         if image is not None:
