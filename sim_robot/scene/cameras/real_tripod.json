@@ -1,0 +1,14 @@
+{
+ "pos": [
+  0.66,
+  0.0,
+  0.166
+ ],
+ "target": [
+  0.2015,
+  0.0,
+  -0.0334
+ ],
+ "fovy": 58,
+ "note": "Real external camera on the tripod. Position: 66 cm in front of the arm base (+x), centred, measured by tape 2026-11-29. Height 0.166 m and pitch 23.5 deg down: Lionel's plane fit in the Orbbec depth image (tooling/outputs/3d stray scanner capture/README.md); the target is the point 0.5 m along that pitch. fovy 58 = D405 colour vertical FOV; the Orbbec 336L at 1280x720 is 60.9."
+}
