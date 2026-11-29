@@ -324,16 +324,29 @@ class GeminiClassifier:
         self._model = model
         self._hint = f"Operator's note: {hint}" if hint else ""
         self._fallback = fallback
-        self._known: list[tuple[tuple[float, float], Category, str, str]] = []
+        # (table position, SAM 3 prompt, category, label, reason) of items already
+        # labelled. A label is reused only for the same kind of item at the same spot,
+        # and forget() drops it when the item is picked up: a new item put there later
+        # (a tissue where a block was) must be judged afresh.
+        self._known: list[tuple[tuple[float, float], str, Category, str, str]] = []
+
+    def forget(self, table: tuple[float, float]) -> None:
+        self._known = [k for k in self._known if math.dist(k[0], table) >= SAME_ITEM_METRES]
 
     async def classify(self, items: list[Item]) -> None:
         unknown = []
         for item in items:
-            match = next((k for k in self._known if math.dist(k[0], item.table) < SAME_ITEM_METRES), None)
+            match = next(
+                (
+                    k for k in self._known
+                    if k[1] == item.prompt and math.dist(k[0], item.table) < SAME_ITEM_METRES
+                ),
+                None,
+            )
             if match is None:
                 unknown.append(item)
             else:
-                _, item.category, item.label, item.reason = match
+                _, _, item.category, item.label, item.reason = match
         if not unknown:
             return
         try:
@@ -353,7 +366,7 @@ class GeminiClassifier:
                     await self._fallback.classify([item])
                 continue
             item.category, item.label, item.reason = verdict.category, verdict.label, verdict.reason
-            self._known.append((item.table, item.category, item.label, item.reason))
+            self._known.append((item.table, item.prompt, item.category, item.label, item.reason))
 
     async def _ask(self, items: list[Item]) -> Verdicts:
         from google.genai import types
@@ -580,6 +593,9 @@ async def pick_item(context: SortContext, params: PickParams) -> SkillResult:
     )
     held, opening = await motion.holding(context.arm, settings.holding_opening)
     soft = any(t.soft for t in context.perception.items if t.prompt == item.prompt)
+    forget = getattr(context.classifier, "forget", None)
+    if forget is not None and (held or soft):
+        forget(item.table)  # the spot is empty now; whatever lands there next is new
     if soft and not held:
         return SkillResult(
             "holding", f"closed on the soft {item.label} (jaw at {opening:.2f}; verify will check){note}"
