@@ -82,6 +82,24 @@ async def plan(model: str, task: str) -> tuple[PolicyGraph, str]:
     return DEFAULT_GRAPH, "built-in default graph; Gemini's graph was rejected twice: " + "; ".join(problems)
 
 
+async def planner_ready(station: StationClient, arm_name: str) -> str | None:
+    """None if the planner can plan from the arm's current pose, else why not.
+
+    A folded rest pose (wrist bent hard back) reads as the gripper inside the shoulder,
+    and the planner then refuses every move, which would look like "item unreachable".
+    """
+    from hebbian_rua.client.contract.station_api import PreviewRefused, UnavailableProjection
+
+    arm = station.arm(arm_name)
+    axis = (await arm.state()).shoulder_pan_axis_position_meters
+    preview = await arm.preview_pose([axis[0] + 0.18, axis[1], 0.12])
+    if isinstance(preview, PreviewRefused):
+        return f"{preview.reason}: {preview.detail}"
+    if isinstance(preview.outcome, UnavailableProjection):
+        return str(preview.outcome.reason)
+    return None
+
+
 def load_taught(path: Path) -> dict[str, dict[str, Any]]:
     """Taught bins; older files stored a bare [forward, left] position."""
     if not path.is_file():
@@ -402,6 +420,15 @@ async def main(
             return 2
         arm_name = await station.resolve_arm_name(requested_arm)
         arm = station.arm(arm_name)
+        problem = await planner_ready(station, arm_name)
+        if problem is not None:
+            command_line.error_console.print(
+                f"The planner cannot move the arm from its current pose ({problem}). "
+                "With torque off, unfold the wrist about halfway (gripper pointing up or "
+                "slightly forward, not folded against the shoulder) and run again.",
+                markup=False,
+            )
+            return 2
         async with station.holding_lease(task) as lease:
             moving_arm = lease.arm(arm_name)
             async with powered(arm, moving_arm):
