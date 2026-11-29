@@ -72,10 +72,13 @@ class ItemType:
     prompt: str
     category: Category
     grasp_height: float | None = None  # metres; None uses the default
+    # A soft item (tissue) squashes flat, so a closed jaw cannot tell held from missed;
+    # carry it to the bin anyway and let verify_sorted judge.
+    soft: bool = False
 
 
 DEFAULT_ITEMS = (
-    ItemType("crumpled tissue", "rubbish", 0.015),
+    ItemType("crumpled tissue", "rubbish", 0.015, soft=True),
     ItemType("wooden block", "useful", 0.025),
 )
 
@@ -162,6 +165,12 @@ class SortPerception:
             right_edge = self.table((best.box[2], centre[1]), image)
             seen = self.table(centre, image)
             taught = self.taught_bins.get(category) or {}
+            if "offset" not in taught and "position" not in taught:
+                # Untaught bin: borrow another bin's rim correction. The rim error comes
+                # mostly from the camera's angle, so it is similar for a similar bin.
+                borrowed = next((t for t in self.taught_bins.values() if "offset" in t), None)
+                if borrowed is not None:
+                    taught = {"offset": borrowed["offset"]}
             if "offset" in taught:
                 seen = (seen[0] + taught["offset"][0], seen[1] + taught["offset"][1])
             elif "position" in taught:
@@ -538,6 +547,11 @@ async def pick_item(context: SortContext, params: PickParams) -> SkillResult:
         if high_orientation is not None and context.wrist is None else None,
     )
     held, opening = await motion.holding(context.arm, settings.holding_opening)
+    soft = any(t.soft for t in context.perception.items if t.prompt == item.prompt)
+    if soft and not held:
+        return SkillResult(
+            "holding", f"closed on the soft {item.label} (jaw at {opening:.2f}; verify will check){note}"
+        )
     if not held:
         return SkillResult("missed", f"jaw closed to {opening:.2f}: nothing held (attempt {context.attempts}){note}")
     return SkillResult("holding", f"holding the {item.label} (jaw at {opening:.2f}){note}")
