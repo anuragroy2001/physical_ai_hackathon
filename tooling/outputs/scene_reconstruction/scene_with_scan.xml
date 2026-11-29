@@ -1,0 +1,30 @@
+<mujoco model="table_scene_with_scan">
+  <!-- The sim table + camera fixture (../3d stray scanner capture) with the LiDAR reconstruction overlaid as a
+       visual-only mesh, for sim-to-real comparison. Toggle the scan with geom group 2 in the viewer.
+       Open: uv run python -m mujoco.viewer --mjcf outputs/scene_reconstruction/scene_with_scan.xml -->
+  <compiler angle="radian"/>
+  <option timestep="0.002"/>
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.35 0.35 0.35" specular="0 0 0"/>
+    <global azimuth="200" elevation="-30" offwidth="1600" offheight="1000"/>
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="flat" rgb1="0.1 0.35 0.85" rgb2="0.1 0.35 0.85" width="512" height="3072"/>
+    <texture type="2d" name="floor" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3"
+      markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="floor" texture="floor" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+    <mesh name="scan_latest" file="scan_latest.obj"/>
+    <mesh name="scan_all" file="scan_all.obj"/>
+  </asset>
+  <worldbody>
+    <light pos="0 0 3" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" material="floor"/>
+    <include file="../3d stray scanner capture/table.xml"/>
+    <include file="../3d stray scanner capture/camera_fixture.xml"/>
+    <!-- Mesh vertices are already in world coordinates. Group 2 (on): the 4 captures from 13:26-13:29 (scene static between them).
+         Group 3 (off): all 6 captures; most coverage, but objects that moved between
+         the 12:20, 12:55 and 13:26 sessions show up more than once. -->
+    <geom name="scan_latest" type="mesh" mesh="scan_latest" group="2" contype="0" conaffinity="0" rgba="0.85 0.85 0.8 1"/>
+    <geom name="scan_all" type="mesh" mesh="scan_all" group="3" contype="0" conaffinity="0" rgba="0.8 0.85 0.9 1"/>
+  </worldbody>
+</mujoco>
