@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from gap.graph import NoParams, PolicyGraph, Skill, SkillFault, SkillResult
 from gap.perception import Landing, Perception, PerceptionError
 from gap.throwing import ThrowSettings, load_joints, throw, wind_up
+from gap.wrist import locate_with_wrist
+from gap.wrist import look as hold_look_pose
 from hebbian_rua import HttpError, StationClient
 from hebbian_rua.client.station_client import Arm, LeasedArm
 from hebbian_rua.client.station_types import CameraUnavailable, CommandResult
@@ -29,6 +31,9 @@ class ThrowContext:
     wrist_camera: str | None
     settings: ThrowSettings
     run_directory: Path | None = None
+    # Wrist-only mode: the scene camera is on the gripper, so the arm moves to a
+    # look pose along the current heading before every scene frame.
+    look_pose: bool = False
     # The aim the next throw will use.
     heading_degrees: float = 0.0
     speed: float = 1.6
@@ -41,7 +46,9 @@ class ThrowContext:
     frames: int = 0
     history: list[dict[str, Any]] = field(default_factory=list)
 
-    async def frame(self, camera: str, label: str) -> bytes:
+    async def frame(self, camera: str, label: str, *, look: bool = True) -> bytes:
+        if self.look_pose and look and camera == self.scene_camera:
+            await hold_look_pose(self, self.heading_degrees)
         # A camera's first frame can time out while its source warms up.
         for attempts_left in (2, 1, 0):
             try:
@@ -75,6 +82,8 @@ def require(result: CommandResult, action: str) -> CommandResult:
 
 
 async def locate_bin(context: ThrowContext, params: NoParams) -> SkillResult:
+    if context.look_pose:
+        return await locate_with_wrist(context)
     image = await context.frame(context.scene_camera, "locate")
     try:
         estimate = await context.perception.locate_bin(image)
@@ -110,6 +119,11 @@ class LoadParams(BaseModel):
 
 async def load_ball(context: ThrowContext, params: LoadParams) -> SkillResult:
     settings = context.settings
+    if context.look_pose:
+        # The frame to compare the landing against, taken with the jaw open and
+        # empty so both frames show the same gripper.
+        require(await context.moving_arm.set_gripper(1.0), "Open the gripper")
+        context.before_image = await context.frame(context.scene_camera, "before")
     joints = load_joints(math.radians(context.heading_degrees), settings.roll)
     require(
         await context.moving_arm.move_to_joints(joints, max_joint_speed=1.0),
@@ -134,18 +148,20 @@ async def throw_ball(context: ThrowContext, params: NoParams) -> SkillResult:
         await wind_up(context.moving_arm, context.heading_degrees, settings), "Wind-up"
     )
     await asyncio.sleep(0.3)
-    # The wind-up pose keeps the arm behind its base, clear of the landing area, so
-    # the frames before and after the throw differ only by the ball.
-    context.before_image = await context.frame(context.scene_camera, "before")
+    if not context.look_pose:
+        # The wind-up pose keeps the arm behind its base, clear of the landing area,
+        # so the frames before and after the throw differ only by the ball.
+        context.before_image = await context.frame(context.scene_camera, "before")
     record = await throw(
         context.moving_arm, context.heading_degrees, context.speed, settings
     )
     require(record.swing, "Swing")
     context.throws += 1
-    require(
-        await wind_up(context.moving_arm, context.heading_degrees, settings),
-        "Return to the wind-up pose",
-    )
+    if not context.look_pose:
+        require(
+            await wind_up(context.moving_arm, context.heading_degrees, settings),
+            "Return to the wind-up pose",
+        )
     return SkillResult(
         "thrown",
         f"throw {context.throws} at {context.heading_degrees:+.1f} deg, "

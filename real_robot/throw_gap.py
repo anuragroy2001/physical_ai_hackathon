@@ -36,6 +36,7 @@ from gap.graph import (
     run_graph,
     to_mermaid,
 )
+from gap.power import powered
 from gap.perception import (
     GeminiPerception,
     Perception,
@@ -45,7 +46,6 @@ from gap.perception import (
 from gap.skills import CATALOG, DEFAULT_GRAPH, ThrowContext
 from gap.throwing import ThrowSettings
 from hebbian_rua import StationClient
-from hebbian_rua.client.contract.station_api import ArmMode
 from hebbian_rua.client.environment import load_environment
 
 command_line = App(help=__doc__, version_flags=())
@@ -123,6 +123,16 @@ async def main(
     calibration: Annotated[
         Path, Parameter(help="Camera-to-table calibration from calibrate_table.py.")
     ] = Path("calibration.json"),
+    wrist_only: Annotated[
+        bool,
+        Parameter(
+            help="Use the wrist camera alone: no fixed camera and no calibration file.",
+            negative=False,
+        ),
+    ] = False,
+    bin_width_cm: Annotated[
+        float, Parameter(help="Width of the bin, for --wrist-only.")
+    ] = 15.0,
     sam3_model: Annotated[
         str | None,
         Parameter(help="SAM 3 model folder or Hub ID. Default: ./sam3 if it holds one."),
@@ -143,10 +153,10 @@ async def main(
     grip: Annotated[float, Parameter(help="Gripper opening while holding.")] = 0.1,
     release_offset: Annotated[
         float, Parameter(help="Release timing offset in seconds, from throw_probe.py.")
-    ] = 0.0,
+    ] = -0.2,
     metres_per_speed: Annotated[
         float, Parameter(help="Landing distance per rad/s of swing speed.")
-    ] = 0.29,
+    ] = 0.25,
     max_steps: Annotated[int, Parameter(help="Executor step limit.")] = 60,
 ) -> int | None:
     load_environment()
@@ -158,10 +168,13 @@ async def main(
             "--perception scripted for a dry run."
         )
         return 2
+    if wrist_only and camera is None:
+        camera = "wrist"
     if not plan_only and camera is None:
         command_line.error_console.print("Pass the scene camera with --camera")
         return 2
-    if not plan_only and perception == "sam3" and not calibration.is_file():
+    needs_calibration = perception == "sam3" and not wrist_only
+    if not plan_only and needs_calibration and not calibration.is_file():
         command_line.error_console.print(
             f"No calibration at {calibration}. Run calibrate_table.py --camera {camera} first."
         )
@@ -204,13 +217,24 @@ async def main(
             )
             sam3_model = str(local_model) if has_local else "facebook/sam3"
         print(f"Loading SAM 3 from {sam3_model}...", flush=True)
-        judge = LocalPerception(
-            Sam3Detector(sam3_model),
-            TableCalibration.load(calibration),
-            bin_prompt=bin_prompt,
-            ball_prompt=ball_prompt,
-            debug_directory=run_directory,
-        )
+        if wrist_only:
+            from gap.wrist import WristPerception
+
+            judge = WristPerception(
+                Sam3Detector(sam3_model),
+                bin_prompt=bin_prompt,
+                ball_prompt=ball_prompt,
+                bin_width_m=bin_width_cm / 100,
+                debug_directory=run_directory,
+            )
+        else:
+            judge = LocalPerception(
+                Sam3Detector(sam3_model),
+                TableCalibration.load(calibration),
+                bin_prompt=bin_prompt,
+                ball_prompt=ball_prompt,
+                debug_directory=run_directory,
+            )
     elif perception == "gemini":
         assert gemini is not None
         judge = gemini
@@ -240,28 +264,23 @@ async def main(
         arm = station.arm(arm_name)
         async with station.holding_lease(task) as lease:
             moving_arm = lease.arm(arm_name)
-            if (await arm.state()).mode != ArmMode.holding:
-                enabled = await arm.enable()
-                if not enabled.completed:
-                    raise SystemExit(f"Could not enable the arm: {enabled}")
-            context = ThrowContext(
-                station=station,
-                arm=arm,
-                moving_arm=moving_arm,
-                perception=judge,
-                scene_camera=camera,
-                wrist_camera=wrist_camera,
-                settings=settings,
-                run_directory=run_directory,
-            )
-            outcome = await run_graph(
-                policy, CATALOG, context, max_steps=max_steps, on_event=record
-            )
-            if outcome.status == "fault":
-                print("Robot execution stopped after a fault or an uncertain outcome.")
-            else:
-                home = await moving_arm.rehome()
-                print(f"rehome: {home.outcome} ({home.detail})")
+            async with powered(arm, moving_arm):
+                context = ThrowContext(
+                    station=station,
+                    arm=arm,
+                    moving_arm=moving_arm,
+                    perception=judge,
+                    scene_camera=camera,
+                    wrist_camera=wrist_camera,
+                    settings=settings,
+                    run_directory=run_directory,
+                    look_pose=wrist_only and perception == "sam3",
+                )
+                outcome = await run_graph(
+                    policy, CATALOG, context, max_steps=max_steps, on_event=record
+                )
+                if outcome.status == "fault":
+                    print("Robot execution stopped after a fault or an uncertain outcome.")
     events.close()
 
     print(f"\nResult: {outcome.status} - {outcome.reason} ({outcome.steps} steps)")
