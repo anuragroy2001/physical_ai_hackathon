@@ -54,14 +54,18 @@ DEFAULT_TASK = "Tidy the table: put the useful things in the useful bin and the 
 
 
 def parse_item(text: str) -> ItemType:
-    """PROMPT=CATEGORY[@GRASP_CM][!soft]"""
+    """PROMPT=CATEGORY[@GRASP_CM][~FORWARD_CM,LEFT_CM][!soft]"""
     soft = text.endswith("!soft")
     text = text.removesuffix("!soft")
+    offset = (0.0, 0.0)
+    if "~" in text:
+        text, _, shift = text.partition("~")
+        offset = tuple(float(v) / 100 for v in shift.split(","))  # type: ignore[assignment]
     prompt, _, rest = text.partition("=")
     category, _, grasp = rest.partition("@")
     if category not in ("useful", "rubbish") or not prompt.strip():
         raise ValueError(f'--item must look like "wooden block=useful@2.5", got {text!r}')
-    return ItemType(prompt.strip(), category, float(grasp) / 100 if grasp else None, soft)  # type: ignore[arg-type]
+    return ItemType(prompt.strip(), category, float(grasp) / 100 if grasp else None, soft, offset)  # type: ignore[arg-type]
 
 
 async def plan(model: str, task: str) -> tuple[PolicyGraph, str]:
