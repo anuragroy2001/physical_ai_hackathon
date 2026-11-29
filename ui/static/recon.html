@@ -7,44 +7,89 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/recon.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
 <div class="page">
   <nav class="tabs" aria-label="Pages">
     <a href="/sim">Sim</a><a href="/real">Real</a><a href="/recon" class="on">3D reconstruction</a>
   </nav>
-  <header class="task">
-    <span class="task-tag">3D</span>
-    <h1>Scene reconstruction</h1>
-    <span class="pill idle">to be added</span>
-  </header>
-  <p class="logline"><span class="tri">▸</span> real-to-sim: captures → SAM 3D meshes → MuJoCo scene</p>
 
-  <!-- Placeholder: replace this section with the reconstruction viewer.
-       Inputs that already exist in the repo: tooling/outputs/mujoco/* (SAM 3D object meshes),
-       tooling/outputs/3d stray scanner capture/ (table rebuild), tooling/captures/* (RGB-D frames).
-       Serve extra files by adding a route in ui/server.py (see the /real/ route for one with video range support). -->
-  <section class="card" id="recon">
-    <div class="card-head"><span class="path">ui/static/recon.html</span><span class="secs">placeholder</span></div>
-    <div class="recon-empty">
-      <div class="recon-mark" aria-hidden="true"></div>
-      <div>
-        <div class="recon-title">The 3D reconstruction view goes here.</div>
-        <p class="muted">Edit <code>ui/static/recon.html</code>. The page already has the shared header, tabs and dark theme;
-          the sim and real pages are in <code>ui/static/index.html</code> + <code>app.js</code>.</p>
-        <p class="muted">Material in the repo to start from: <code>tooling/outputs/mujoco/</code> (SAM 3D meshes),
-          <code>tooling/outputs/3d stray scanner capture/</code> (table rebuild), <code>tooling/captures/</code> (RGB-D frames).</p>
-      </div>
+  <header class="task">
+    <span class="task-tag">REAL→SIM</span>
+    <h1>Digitise the table before the robot touches it</h1>
+  </header>
+
+  <!-- the whole story in one line -->
+  <ol class="flow-strip" aria-label="Pipeline">
+    <li data-go="scene"><b>iPhone LiDAR</b><span>Stray Scanner</span></li>
+    <li data-go="scene"><b>3D scene</b><span>6 scans fused</span></li>
+    <li data-go="assets"><b>SAM 3</b><span>text prompt → mask</span></li>
+    <li data-go="assets"><b>SAM 3D</b><span>mask + depth → mesh</span></li>
+    <li data-go="assets"><b>MuJoCo asset</b><span>to the sim team</span></li>
+    <li class="end"><b>Sim → Real</b><span>policy + harness</span></li>
+  </ol>
+
+  <!-- 1. scene reconstruction -->
+  <section class="stage" id="scene">
+    <h2><span class="num">1</span>Scene: scan the real table, rebuild it in 3D</h2>
+    <div class="scene-grid">
+      <figure class="card media">
+        <div class="card-head"><span class="path"><b>iPhone LiDAR scan</b></span>
+          <span class="seg" id="vid-seg"><button class="on" data-v="depth">depth</button><button data-v="rgb">rgb</button></span></div>
+        <div class="vid"><video id="scan-video" src="/static/recon/scan_depth.mp4" autoplay muted loop playsinline></video></div>
+      </figure>
+      <span class="arrow" aria-hidden="true">→</span>
+      <figure class="card media">
+        <div class="card-head"><span class="path"><b>Fused 3D scene</b> · drag to orbit</span>
+          <span class="seg" id="scene-seg"><button class="on" data-s="table_latest">4 scans</button><button data-s="table_all">all 6</button></span></div>
+        <div class="viewer" id="scene-view"><div class="loading">loading scene…</div></div>
+      </figure>
+    </div>
+    <ul class="facts">
+      <li><b>6</b> scans fused (TSDF)</li>
+      <li><b>0.09°</b> table flatness</li>
+      <li><b>same frame</b> as the MuJoCo table</li>
+    </ul>
+  </section>
+
+  <!-- 2. object assets -->
+  <section class="stage" id="assets">
+    <h2><span class="num">2</span>Objects: prompt, segment, mesh, simulate</h2>
+    <div class="objs" id="objs">
+      <button data-o="wooden_cube" class="on">wooden cube</button>
+      <button data-o="plastic_bowl">plastic bowl</button>
+      <button data-o="metal_bowl">metal bowl</button>
+      <button data-o="tissue_ball">tissue ball</button>
+    </div>
+    <figure class="card panel">
+      <div class="card-head"><span class="path"><b>Orbbec RGB-D → SAM 3</b> · prompt <q id="prompt">wooden cube</q></span>
+        <span class="secs" id="panel-note"></span></div>
+      <div class="panel-img" id="panel"></div>
+    </figure>
+    <div class="asset-grid">
+      <figure class="card media">
+        <div class="card-head"><span class="path"><b>SAM 3D mesh</b> · drag to orbit</span><span class="secs" id="mesh-note"></span></div>
+        <div class="viewer small" id="mesh-view"><div class="loading">loading mesh…</div></div>
+      </figure>
+      <span class="arrow" aria-hidden="true">→</span>
+      <figure class="card media">
+        <div class="card-head"><span class="path"><b>MuJoCo asset</b></span><span class="secs">freejoint · convex collision</span></div>
+        <div class="mj">
+          <dl class="stats" id="stats"></dl>
+          <pre class="xml" id="xml"></pre>
+        </div>
+      </figure>
     </div>
   </section>
 </div>
-<style>
-  .recon-empty { display: flex; gap: 22px; align-items: center; padding: 48px 32px; min-height: 360px }
-  .recon-mark { width: 84px; height: 84px; flex: none; border-radius: 18px; border: 2px dashed #3a434c;
-    background: repeating-linear-gradient(45deg, transparent 0 10px, rgba(91, 155, 234, .08) 10px 20px) }
-  .recon-title { font: 600 18px var(--mono); margin-bottom: 6px }
-  .recon-empty p { margin: 6px 0; max-width: 80ch }
-  code { font: 12.5px var(--mono); background: var(--card-head); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; color: var(--text) }
-</style>
+
+<script type="module" src="/static/recon.js"></script>
 </body>
 </html>

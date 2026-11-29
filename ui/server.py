@@ -10,7 +10,7 @@ ground-truth scene and score from sim_robot/episode.py. Open http://127.0.0.1:89
 
 Three pages: /sim (this live view; once the run has a recording from sim_robot/tools/recorder.py it can switch
 to that video, with a seek bar), /real (a recorded real-arm run: video + its graph log, from --real-dir,
-default ui/real_input/; see REAL_INPUT below) and /recon (3D reconstruction, a placeholder to fill in).
+default ui/real_input/; see REAL_INPUT below) and /recon (3D reconstruction: the fused table scan and the SAM 3D object assets).
 """
 
 import asyncio
@@ -285,7 +285,7 @@ class Handler(BaseHTTPRequestHandler):
         if p.startswith("/static/"):
             f = (STATIC / p[len("/static/"):]).resolve()
             if f.is_file() and STATIC in f.parents:
-                return self.send(f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+                return self.send_file(f)  # range requests: the recon page's videos and meshes
         if p == "/api/live":
             return self.send(json.dumps({**live, "now": time.time()}).encode(), "application/json")
         if p == "/api/trace":
