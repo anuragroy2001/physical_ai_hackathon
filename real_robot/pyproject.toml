@@ -20,6 +20,7 @@ dependencies = [
     "numpy>=2",
     "pillow>=12.3.0",
     "truststore>=0.10.5",
+    "pyserial>=3.5",
 ]
 
 [tool.uv]
