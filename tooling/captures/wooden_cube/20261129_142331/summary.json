@@ -1,0 +1,67 @@
+{
+  "prompt": "wooden cube",
+  "session": "wooden_cube",
+  "time": "2026-11-29 14:23:31",
+  "detections": [
+    {
+      "det": 0,
+      "score": 0.9437945485115051,
+      "box_xyxy": [
+        882.6776123046875,
+        -2.5485599040985107,
+        972.5936889648438,
+        69.14240264892578
+      ],
+      "mask_px": 4766,
+      "depth_points": 4141,
+      "valid_depth_fraction": 0.8688627780109106,
+      "median_xyz_mm": [
+        159.32526383283476,
+        -185.29134831318396,
+        345.0
+      ],
+      "revolved": {
+        "mode": "axis",
+        "center_mm": [
+          169.9,
+          -193.8,
+          359.1
+        ],
+        "axis_dir": [
+          -0.694,
+          0.085,
+          0.715
+        ],
+        "radius_mm": 17.2,
+        "length_mm": 43.6,
+        "symmetry_residual_mm": 5.04,
+        "symmetry_residual_rel": 0.293,
+        "quality": "poor (object probably not symmetric)",
+        "visible_points": 4141,
+        "elongation": 1.26,
+        "slices": 30
+      }
+    },
+    {
+      "det": 1,
+      "score": 0.9573037028312683,
+      "box_xyxy": [
+        685.1113891601562,
+        260.1644287109375,
+        802.8396606445312,
+        409.264404296875
+      ],
+      "mask_px": 14220,
+      "depth_points": 1511,
+      "valid_depth_fraction": 0.10625879043600563,
+      "median_xyz_mm": [
+        39.89273970284975,
+        -31.196100759980293,
+        314.0
+      ],
+      "revolved": {
+        "error": "ValueError: too few usable slices for an axis fit"
+      }
+    }
+  ]
+}
