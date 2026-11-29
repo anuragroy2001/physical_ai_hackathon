@@ -19,6 +19,7 @@ the fallback category and the grasp height. Bins: --useful-bin and --rubbish-bin
 prompts. Each run saves frames, overlays, the graph and events under runs/.
 """
 
+import asyncio
 import json
 import os
 import time
@@ -115,6 +116,16 @@ async def main(
     ] = False,
     image: Annotated[Path | None, Parameter(help="With --look-only: a saved frame.")] = None,
     plan_only: Annotated[bool, Parameter(help="Print Gemini's graph and exit.", negative=False)] = False,
+    aim_check: Annotated[
+        bool,
+        Parameter(help="Hover the open jaw 4 cm above the nearest item for 5 s, then park.", negative=False),
+    ] = False,
+    reach_scale: Annotated[
+        float, Parameter(help="Multiply camera distances by this (ruler / camera).")
+    ] = 0.91,
+    offset_cm: Annotated[
+        str, Parameter(help='Then shift camera positions by "forward,left" cm.')
+    ] = "0,0",
     model: Annotated[str | None, Parameter(help="Gemini model ID.")] = None,
     item_threshold: Annotated[float, Parameter(help="SAM 3 score for an item.")] = 0.8,
     grip: Annotated[float, Parameter(help="Gripper opening when closed on an item.")] = 0.0,
@@ -163,6 +174,8 @@ async def main(
         bin_prompts={c: b for c, b in (("useful", useful_bin), ("rubbish", rubbish_bin)) if b != "none"},
         item_threshold=item_threshold,
         debug_directory=run_directory,
+        reach_scale=reach_scale,
+        offset=tuple(float(v) / 100 for v in offset_cm.split(",")),  # type: ignore[arg-type]
     )
     fixed = FixedClassifier(item_types)
     classifier = GeminiClassifier(model, criteria, fallback=fixed) if classify == "gemini" else fixed
@@ -205,6 +218,52 @@ async def main(
                 indent=2,
             )
         )
+        return None
+
+    if aim_check:
+        from gap import motion
+
+        async with StationClient(server) as station:
+            arm_name = await station.resolve_arm_name(requested_arm)
+            arm = station.arm(arm_name)
+            async with station.holding_lease("aim check") as lease:
+                moving_arm = lease.arm(arm_name)
+                async with powered(arm, moving_arm):
+                    await motion.park(arm, moving_arm, speed)
+                    frame = decode((await station.camera_jpeg(camera)).jpeg)
+                    bins = perception.find_bins(frame)
+                    items, _ = perception.find_items(frame, bins)
+                    perception.overlay("aim", frame, items, bins)
+                    if not items:
+                        print("No item found.")
+                        return 1
+                    item = items[0]
+                    print(
+                        f"Aiming at {item.prompt} at {item.table[0] * 100:.1f} cm out, "
+                        f"{item.table[1] * 100:+.1f} cm left (reach {item.reach * 100:.1f} cm)."
+                    )
+                    hover = await motion.world(arm, item.table, 0.04)
+                    high = await motion.world(arm, item.table, 0.12)
+                    yaws = motion.jaw_yaws(hover, item.long_axis)
+                    orientation = await motion.reachable(arm, hover, yaws)
+                    high_orientation = await motion.reachable(arm, high, [])
+                    if orientation is None:
+                        print("Out of straight-down reach.")
+                        return 1
+                    motion.require(await moving_arm.set_gripper(1.0), "Open")
+                    if high_orientation is not None:
+                        await motion.move(moving_arm, high, high_orientation, speed, "High above", arm)
+                    await motion.move(moving_arm, hover, orientation, speed, "Hover", arm)
+                    tool = (await arm.state()).tool.position
+                    print(
+                        "Hovering 4 cm above where the camera puts it. The jaw's centre should be "
+                        "over the item's centre; note how far off and which way. "
+                        f"(tool at {tool[0] * 100:.1f}, {tool[1] * 100:.1f}, {tool[2] * 100:.1f} cm world)",
+                        flush=True,
+                    )
+                    await asyncio.sleep(5)
+                    if high_orientation is not None:
+                        await motion.move(moving_arm, high, high_orientation, speed, "Up", arm)
         return None
 
     if graph == "gemini":
