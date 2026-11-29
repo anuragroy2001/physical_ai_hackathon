@@ -125,7 +125,11 @@ class SortPerception:
         debug_directory: Path | None = None,
         reach_scale: float = 1.0,
         offset: tuple[float, float] = (0.0, 0.0),
+        taught_bins: Mapping[Category, tuple[float, float]] | None = None,
     ) -> None:
+        # Bin centres taught by hand (teach_bin): a bin's raised rim misleads a low,
+        # angled camera, so a taught centre wins over the camera's for placing.
+        self.taught_bins = dict(taught_bins or {})
         self._detector = detector
         self._calibration = calibration
         # Correction measured on the table: camera distances from the pan axis are
@@ -156,7 +160,7 @@ class SortPerception:
             left_edge = self.table((best.box[0], centre[1]), image)
             right_edge = self.table((best.box[2], centre[1]), image)
             bins[category] = BinSpot(
-                category, self.table(centre, image), centre,
+                category, self.taught_bins.get(category) or self.table(centre, image), centre,
                 math.dist(left_edge, right_edge) / 2, best,
             )
         return bins
