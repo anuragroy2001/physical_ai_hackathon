@@ -8,7 +8,8 @@ if [ -n "${SO101_SETUP_DIRECTORY:-}" ]; then
 elif [ "$(uname)" = Darwin ]; then
   DEST="$HOME/Library/Application Support/so101-setup/arms"
 else
-  DEST="${XDG_DATA_HOME:-$HOME/.local/share}/so101-setup/arms"
+  # rua reads the Linux registry from the config directory, not the data directory.
+  DEST="${XDG_CONFIG_HOME:-$HOME/.config}/so101-setup/arms"
 fi
 for arm in arms/*/; do
   serial="$(basename "$arm")"

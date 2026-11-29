@@ -22,6 +22,9 @@ from gap.perception import BinEstimate, GraspCheck, Landing, Verification
 NEW_BALL_CHANGED_FRACTION = 0.35
 # Grey-level change, out of 255, that counts as a changed pixel.
 CHANGE_THRESHOLD = 28
+# There is one bin, so take the best match even at a modest score: a ball inside it
+# lowers its score.
+BIN_SCORE_THRESHOLD = 0.3
 
 
 @dataclass(frozen=True)
@@ -122,7 +125,9 @@ class Detection:
 
 
 class Detector(Protocol):
-    def detect(self, image: Image.Image, prompt: str) -> list[Detection]: ...
+    def detect(
+        self, image: Image.Image, prompt: str, threshold: float | None = None
+    ) -> list[Detection]: ...
 
 
 class Sam3Detector:
@@ -147,7 +152,9 @@ class Sam3Detector:
             model = Sam3Model.from_pretrained(model_id, dtype=self._dtype)
         self._model = model.to(self._device).eval()
 
-    def detect(self, image: Image.Image, prompt: str) -> list[Detection]:
+    def detect(
+        self, image: Image.Image, prompt: str, threshold: float | None = None
+    ) -> list[Detection]:
         torch = self._torch
         inputs = self._processor(images=image, text=prompt, return_tensors="pt").to(
             self._device
@@ -162,7 +169,10 @@ class Sam3Detector:
         with torch.inference_mode():
             outputs = self._model(**tensors)
         result = self._processor.post_process_instance_segmentation(
-            outputs, threshold=self._threshold, mask_threshold=0.5, target_sizes=sizes
+            outputs,
+            threshold=self._threshold if threshold is None else threshold,
+            mask_threshold=0.5,
+            target_sizes=sizes,
         )[0]
         masks = result["masks"].cpu().numpy().astype(bool)
         boxes = result["boxes"].float().cpu().numpy()
@@ -213,8 +223,22 @@ class LocalPerception:
         return None
 
     def _bin(self, image: Image.Image) -> Detection | None:
-        found = self._detector.detect(image, self._bin_prompt)
+        found = self._detector.detect(image, self._bin_prompt, BIN_SCORE_THRESHOLD)
         return max(found, key=lambda detection: detection.score, default=None)
+
+    def _bin_in_either(self, before: Image.Image, after: Image.Image) -> Detection | None:
+        """The bin does not move during a throw, so the earlier frame will do."""
+        return self._bin(after) or self._bin(before)
+
+    def _landed_in_bin(
+        self, bin_found: Detection, before: Image.Image, balls: list[Detection]
+    ) -> bool:
+        """More balls inside the bin outline than before the throw: a ball that lands
+        on top of an earlier one is not a new detection, but it is one more ball."""
+        earlier = self._detector.detect(before, self._ball_prompt)
+        inside_before = sum(bin_found.contains(ball.centroid) for ball in earlier)
+        inside_after = sum(bin_found.contains(ball.centroid) for ball in balls)
+        return inside_after > inside_before
 
     def _table(self, pixel: tuple[float, float], image: Image.Image) -> tuple[float, float]:
         return self._calibration.to_table(pixel, image.size)
@@ -316,13 +340,21 @@ class LocalPerception:
 
     async def judge_landing(self, before: bytes, after: bytes) -> Landing:
         frame_before, frame_after = decode(before), decode(after)
-        bin_found = self._bin(frame_after)
+        bin_found = self._bin_in_either(frame_before, frame_after)
         balls = self._detector.detect(frame_after, self._ball_prompt)
         if bin_found is None:
             note = f"SAM 3 found no '{self._bin_prompt}'"
             self._overlay("judge", frame_after, None, balls, None, [note])
             return Landing(verdict="unclear", note=note)
         new_ball, how = self._new_ball(frame_before, frame_after, balls)
+        if new_ball is None and self._landed_in_bin(bin_found, frame_before, balls):
+            self._overlay("judge", frame_after, bin_found, balls, None, ["in the bin"])
+            return Landing(
+                verdict="in",
+                range_error_cm=0.0,
+                lateral_error_cm=0.0,
+                note="one more ball inside the bin outline than before the throw",
+            )
         if new_ball is None:
             self._overlay("judge", frame_after, bin_found, balls, None, [how])
             return Landing(verdict="unclear", note=how)
