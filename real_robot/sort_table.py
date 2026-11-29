@@ -133,6 +133,15 @@ async def main(
     reach_scale: Annotated[
         float, Parameter(help="Multiply camera distances by this (ruler / camera).")
     ] = 1.0,
+    wrist_align: Annotated[
+        bool, Parameter(help="Fine-align each grasp with the wrist camera.", negative=False)
+    ] = False,
+    teach_grasp_pixel: Annotated[
+        bool,
+        Parameter(help="Hover over the nearest item and record where it sits in the wrist view.", negative=False),
+    ] = False,
+    wrist_camera: Annotated[str, Parameter(help="Wrist camera name on the station.")] = "wrist",
+    wrist_file: Annotated[Path, Parameter(help="Taught grasp pixel.")] = Path("wrist_align.json"),
     teach_bin: Annotated[
         Literal["useful", "rubbish"] | None,
         Parameter(help="Record the gripper's position (held over a bin's centre, torque off) as that bin."),
@@ -281,6 +290,38 @@ async def main(
         )
         return None
 
+    if teach_grasp_pixel:
+        from gap import motion
+        from gap.wristalign import WristAligner, teach_grasp_pixel as teach
+
+        async with StationClient(server) as station:
+            arm_name = await station.resolve_arm_name(requested_arm)
+            arm = station.arm(arm_name)
+            async with station.holding_lease("teach grasp pixel") as lease:
+                moving_arm = lease.arm(arm_name)
+                async with powered(arm, moving_arm):
+                    await motion.park(arm, moving_arm, speed)
+                    frame = decode((await station.camera_jpeg(camera)).jpeg)
+                    items, _ = perception.find_items(frame, perception.find_bins(frame))
+                    if not items:
+                        print("No item found by the overhead camera.")
+                        return 1
+                    item = items[0]
+                    print(f"Hovering over {item.prompt} at {item.table[0] * 100:.1f} cm out, {item.table[1] * 100:+.1f} cm left.")
+                    aligner = WristAligner(
+                        station, arm, moving_arm, detector, wrist_camera, (0.5, 0.5),
+                        speed=speed, run_directory=run_directory,
+                    )
+                    motion.require(await moving_arm.set_gripper(1.0), "Open")
+                    high = await motion.world(arm, item.table, 0.12)
+                    high_orientation = await motion.reachable(arm, high, [])
+                    if high_orientation is not None:
+                        await motion.move(moving_arm, high, high_orientation, speed, "High above", arm)
+                    print(await teach(aligner, item.table, item.prompt, item.long_axis, wrist_file))
+                    if high_orientation is not None:
+                        await motion.move(moving_arm, high, high_orientation, speed, "Up", arm)
+        return None
+
     if aim_check:
         from gap import motion
 
@@ -374,6 +415,17 @@ async def main(
                     settings=settings,
                     run_directory=run_directory,
                 )
+                if wrist_align:
+                    from gap.wristalign import WristAligner, load_grasp_pixel
+
+                    pixel = load_grasp_pixel(wrist_file)
+                    if pixel is None:
+                        command_line.error_console.print(f"No {wrist_file}: run --teach-grasp-pixel first.")
+                        return 2
+                    context.wrist = WristAligner(
+                        station, arm, moving_arm, detector, wrist_camera, pixel,
+                        speed=speed, run_directory=run_directory,
+                    )
                 outcome = await run_graph(policy, CATALOG, context, max_steps=max_steps, on_event=record)
     events.close()
     print(f"\nOutcome: {outcome.status} ({outcome.reason}).")

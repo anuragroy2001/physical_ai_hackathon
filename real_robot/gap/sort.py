@@ -391,6 +391,8 @@ class SortContext:
     attempts: int = 0
     sorted_items: list[dict[str, Any]] = field(default_factory=list)
     skipped: list[tuple[float, float]] = field(default_factory=list)
+    # Optional wrist-camera fine alignment (gap.wristalign.WristAligner).
+    wrist: Any = None
     frames: int = 0
 
     async def frame(self, label: str) -> Image.Image:
@@ -512,15 +514,33 @@ async def pick_item(context: SortContext, params: PickParams) -> SkillResult:
         return SkillResult("unreachable", f"no exact grasp pose for the {item.label}; skipping it")
     high = await context.world(item.table, settings.transit_height)
     high_orientation = await motion.reachable(context.arm, high, [])
+    note = ""
+    if context.wrist is not None:
+        # Come in high, then let the wrist camera correct the overhead estimate.
+        require(await context.moving_arm.set_gripper(1.0), "Open the gripper")
+        if high_orientation is not None:
+            await motion.move(context.moving_arm, high, high_orientation, settings.speed, "Move high above the item", context.arm)
+        corrected, note = await context.wrist.align(item.table, item.prompt, item.long_axis)
+        if corrected != item.table:
+            item.table = corrected
+            hover = await context.world(item.table, settings.hover_height)
+            grasp = await context.world(item.table, context.grasp_height(item))
+            yaws = motion.jaw_yaws(grasp, item.long_axis)
+            orientation = await motion.reachable(context.arm, grasp, yaws)
+            if orientation is None or await motion.reachable(context.arm, hover, yaws) is None:
+                context.skipped.append(item.table)
+                return SkillResult("unreachable", f"wrist correction moved the grasp out of reach ({note})")
+        note = f"; wrist: {note}"
     await motion.pick_at(
         context.arm, context.moving_arm, hover, grasp, orientation,
         grip=settings.grip, speed=settings.speed, slow_speed=settings.slow_speed,
-        transit=(high, high_orientation) if high_orientation is not None else None,
+        transit=(high, high_orientation)
+        if high_orientation is not None and context.wrist is None else None,
     )
     held, opening = await motion.holding(context.arm, settings.holding_opening)
     if not held:
-        return SkillResult("missed", f"jaw closed to {opening:.2f}: nothing held (attempt {context.attempts})")
-    return SkillResult("holding", f"holding the {item.label} (jaw at {opening:.2f})")
+        return SkillResult("missed", f"jaw closed to {opening:.2f}: nothing held (attempt {context.attempts}){note}")
+    return SkillResult("holding", f"holding the {item.label} (jaw at {opening:.2f}){note}")
 
 
 async def place_item(context: SortContext, params: NoParams) -> SkillResult:

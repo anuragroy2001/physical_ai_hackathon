@@ -14,3 +14,4 @@ __pycache__/
 /calibration-*.jpg
 /touch_points.json
 /taught_bins.json
+/wrist_align.json
