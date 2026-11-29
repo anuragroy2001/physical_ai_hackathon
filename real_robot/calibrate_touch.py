@@ -114,31 +114,47 @@ def fit() -> None:
     size = tuple(points[0]["image_size"])
     pixels = np.float64([p["pixel"] for p in points])
     table = np.float64([p["actual"] for p in points])
+    candidates = []
     if BASE.is_file():
         base = TableCalibration.load(BASE)
         raw = np.array([base.to_table(tuple(px), size) for px in pixels])
 
-        def make(keep: np.ndarray) -> np.ndarray:
+        def make_similarity(keep: np.ndarray) -> np.ndarray:
             return similarity(raw[keep], table[keep]) @ base.homography
 
-        method = "A4 calibration + touch-point scale/turn/shift"
-    elif len(points) >= 4:
+        def make_affine(keep: np.ndarray) -> np.ndarray:
+            X = np.column_stack([raw[keep], np.ones(int(keep.sum()))])
+            solution, *_ = np.linalg.lstsq(X, table[keep], rcond=None)
+            return np.vstack([solution.T, [0, 0, 1]]) @ base.homography
 
-        def make(keep: np.ndarray) -> np.ndarray:
-            return cv2.findHomography(pixels[keep], table[keep], 0)[0]
+        candidates.append(("A4 calibration + touch-point scale/turn/shift", make_similarity, 3))
+        candidates.append(("A4 calibration + touch-point affine", make_affine, 4))
 
-        method = "touch points, full homography"
-    else:
-        print("Without an A4 calibration a full fit needs at least 4 points.")
+    def make_homography(keep: np.ndarray) -> np.ndarray:
+        return cv2.findHomography(pixels[keep], table[keep], 0)[0]
+
+    candidates.append(("touch points, full homography", make_homography, 5))
+
+    def loo_errors(make) -> list[float]:
+        errors = []
+        for i in range(len(points)):
+            keep = np.arange(len(points)) != i
+            calibration = TableCalibration(make(keep), size)  # type: ignore[arg-type]
+            errors.append(math.dist(calibration.to_table(tuple(pixels[i]), size), table[i]))
+        return errors
+
+    # Pick the model that best predicts points it was not fitted on.
+    scored = [(np.mean(loo_errors(make)), name, make) for name, make, need in candidates if len(points) > need]
+    if not scored:
+        print("Not enough points for any model.")
         return
+    for score, name, _ in sorted(scored):
+        print(f"  {name}: leave-one-out mean {score * 100:.1f} cm")
+    _, method, make = min(scored)
     everything = np.ones(len(points), bool)
     calibration = TableCalibration(make(everything), size)  # type: ignore[arg-type]
     errors = [math.dist(calibration.to_table(tuple(px), size), t) for px, t in zip(pixels, table)]
-    loo = []
-    if len(points) >= 4:
-        for i in range(len(points)):
-            keep = np.arange(len(points)) != i
-            loo.append(math.dist(TableCalibration(make(keep), size).to_table(tuple(pixels[i]), size), table[i]))  # type: ignore[arg-type]
+    loo = loo_errors(make)
     print(f"Method: {method}.")
     if CALIBRATION.is_file():
         shutil.copy(CALIBRATION, CALIBRATION.with_name(f"calibration-{time.strftime('%H%M%S')}.json"))

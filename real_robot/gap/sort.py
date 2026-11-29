@@ -76,10 +76,15 @@ class ItemType:
     # A soft item (tissue) squashes flat, so a closed jaw cannot tell held from missed;
     # carry it to the bin anyway and let verify_sorted judge.
     soft: bool = False
+    # Shift added to the camera's position when grasping, (forward, left) metres: a
+    # tall item's visible top and side pull its centre off its footprint.
+    grasp_offset: tuple[float, float] = (0.0, 0.0)
 
 
 DEFAULT_ITEMS = (
     ItemType("crumpled tissue", "rubbish", 0.015, soft=True),
+    # Add a grasp_offset (or --item "wooden block=useful@2.5~F,L") only if blocks are
+    # still missed after a good calibration; 0.8 cm out, 1.5 cm left helped a poor one.
     ItemType("wooden block", "useful", 0.025),
 )
 
@@ -538,15 +543,17 @@ async def pick_item(context: SortContext, params: PickParams) -> SkillResult:
         return SkillResult("missed", "no item chosen; find one first")
     context.attempts += 1
     settings = context.settings
-    hover = await context.world(item.table, settings.hover_height)
-    grasp = await context.world(item.table, context.grasp_height(item))
+    shift = next((t.grasp_offset for t in context.perception.items if t.prompt == item.prompt), (0.0, 0.0))
+    aim = (item.table[0] + shift[0], item.table[1] + shift[1])
+    hover = await context.world(aim, settings.hover_height)
+    grasp = await context.world(aim, context.grasp_height(item))
     yaws = motion.jaw_yaws(grasp, item.long_axis)
     orientation = await motion.reachable(context.arm, grasp, yaws)
     if orientation is None or await motion.reachable(context.arm, hover, yaws) is None:
         context.skipped.append(item.table)
         context.queue.clear()
         return SkillResult("unreachable", f"no exact grasp pose for the {item.label}; skipping it")
-    high = await context.world(item.table, settings.transit_height)
+    high = await context.world(aim, settings.transit_height)
     high_orientation = await motion.reachable(context.arm, high, [])
     note = ""
     if context.wrist is not None:
