@@ -1,0 +1,46 @@
+{
+  "prompt": "metal bowl",
+  "session": "metal_bowl",
+  "time": "2026-11-29 11:59:08",
+  "detections": [
+    {
+      "det": 0,
+      "score": 0.7006968259811401,
+      "box_xyxy": [
+        596.4263305664062,
+        291.6835021972656,
+        827.436279296875,
+        461.6455993652344
+      ],
+      "mask_px": 31160,
+      "depth_points": 7484,
+      "valid_depth_fraction": 0.24017971758664955,
+      "median_xyz_mm": [
+        41.69134227892824,
+        -10.800427625389869,
+        346.0
+      ],
+      "revolved": {
+        "mode": "axis",
+        "center_mm": [
+          53.2,
+          9.5,
+          401.2
+        ],
+        "axis_dir": [
+          -0.386,
+          -0.038,
+          -0.922
+        ],
+        "radius_mm": 49.2,
+        "length_mm": 96.2,
+        "symmetry_residual_mm": 21.41,
+        "symmetry_residual_rel": 0.435,
+        "quality": "poor (object probably not symmetric)",
+        "visible_points": 7484,
+        "elongation": 1.27,
+        "slices": 36
+      }
+    }
+  ]
+}

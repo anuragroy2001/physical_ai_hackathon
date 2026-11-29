@@ -1,0 +1,28 @@
+{
+  "prompt": "plastic bowl",
+  "session": "plastic_bowl",
+  "time": "2026-11-29 11:59:59",
+  "detections": [
+    {
+      "det": 0,
+      "score": 0.8363074064254761,
+      "box_xyxy": [
+        611.5518798828125,
+        273.17364501953125,
+        832.34912109375,
+        407.0898132324219
+      ],
+      "mask_px": 23526,
+      "depth_points": 885,
+      "valid_depth_fraction": 0.0376179546034175,
+      "median_xyz_mm": [
+        68.62247240482083,
+        6.407428046853337,
+        377.0
+      ],
+      "revolved": {
+        "error": "ValueError: too few usable slices for an axis fit"
+      }
+    }
+  ]
+}
