@@ -30,3 +30,9 @@ then run `scripts/agent.sh --camera wrist "..."` against the real station.
 - `hello_robot.py`: scripted move example
 - `sim/`: MuJoCo SO-101 fixture copied from RUA v0.1.11 (Apache-2.0)
 - `scripts/robot_assets.py`: fetches checksum-pinned SO-101 assets into `robots/so101/`
+
+## Arm calibration (team arm `5B90101464`)
+`arms/5B90101464/` holds the calibration recorded on 2026-11-29 for **our** SO-101 (controller serial `5B90101464`).
+On a new laptop, plug in the arm and run `scripts/install_calibration.sh`; `rua so101 list` should then show
+`"registered": true`. Do **not** use these files with a different arm: recalibrate with `uv run rua so101 setup`.
+If you recalibrate, copy the new files from `~/Library/Application Support/so101-setup/arms/5B90101464/` back here.
