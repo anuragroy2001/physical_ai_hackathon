@@ -9,8 +9,10 @@ ground-truth scene and score from sim_robot/episode.py. Open http://127.0.0.1:89
   uv run python ../ui/server.py --run runs/20261129-135231                # a pick_gap run dir without a trace
 
 Three pages: /sim (this live view; once the run has a recording from sim_robot/tools/recorder.py it can switch
-to that video, with a seek bar), /real (a recorded real-arm run: video + its graph log, from --real-dir,
-default ui/real_input/; see REAL_INPUT below) and /recon (3D reconstruction: the fused table scan and the SAM 3D object assets).
+to that video, with a seek bar), /real (recorded real-arm runs) and /recon (3D reconstruction: the fused table scan
+and the SAM 3D object assets). Recorded runs come from media/: media/sim_rollout/<id>/ and media/real_video/<id>/,
+each a video with its own graph log, put there by ui/add_episode.py; the Sim and Real pages list them in an episode
+picker.
 """
 
 import asyncio
@@ -110,39 +112,50 @@ def synthesize(run: Path) -> list[dict]:
     return out
 
 
-REAL_INPUT = """Put a real-arm run in the real input folder (default ui/real_input/):
-  a video          any .mp4 / .webm / .mov: the recording of the run
-  the graph log    trace.jsonl  (ui/gap_watch.py's trace of the run: timed, so the graph follows the video)
-                   or run/      (pick_gap's run directory: graph.json, events.jsonl, frames; untimed)
-  meta.json        optional: {"offset_s": 12.5} = seconds into the log at video time 0"""
+MEDIA_KIND = {"sim": "sim_rollout", "real": "real_video"}
 
 
-def real_input(folder: Path) -> dict:
-    out: dict = {"folder": str(folder), "video": None, "offset_s": 0.0, "source": None, "events": [], "timed": False,
-                 "help": REAL_INPUT}
+def _episode_dirs(media: Path, kind: str) -> list[Path]:
+    """Folders holding one run (episode.json + videos + trace): media/<kind dir>/ itself when a single run is stored
+    there flat, and every subfolder that holds one."""
+    folder = media / MEDIA_KIND[kind]
     if not folder.is_dir():
-        return out
-    videos = sorted(f for f in folder.iterdir() if f.suffix.lower() in (".mp4", ".webm", ".mov", ".m4v"))
-    if videos:
-        out["video"] = "/real/" + videos[0].name
-    meta = folder / "meta.json"
-    if meta.exists():
+        return []
+    dirs = [folder] if (folder / "episode.json").exists() else []
+    return dirs + sorted(d for d in folder.iterdir() if d.is_dir() and (d / "episode.json").exists())
+
+
+def episodes(media: Path, kind: str) -> list[dict]:
+    """The runs in media/<sim_rollout|real_video>/, newest first (without their per-frame times)."""
+    out = []
+    for d in _episode_dirs(media, kind):
         try:
-            out["offset_s"] = float(json.loads(meta.read_text()).get("offset_s", 0.0))
+            e = json.loads((d / "episode.json").read_text())
         except Exception:
-            pass
-    out["has_run"] = (folder / "run").is_dir()
-    if (folder / "trace.jsonl").exists():
+            continue
+        out.append({k: e.get(k) for k in ("id", "label", "start", "duration_s", "result", "timing", "cameras", "final_score",
+                                          "featured")})
+    return sorted(out, key=lambda e: e.get("start") or "", reverse=True)
+
+
+def episode(media: Path, kind: str, ep_id: str) -> dict | None:
+    for folder in _episode_dirs(media, kind):
+        try:
+            e = json.loads((folder / "episode.json").read_text())
+        except Exception:
+            continue
+        if e.get("id") != ep_id:
+            continue
         rows = []
-        for line in (folder / "trace.jsonl").read_text().splitlines():
-            try:
-                rows.append(json.loads(line))
-            except json.JSONDecodeError:
-                pass
-        out.update(source="trace.jsonl", events=rows, timed=True)
-    elif (folder / "run").is_dir():
-        out.update(source="run/", events=synthesize(folder / "run"))
-    return out
+        if (folder / "trace.jsonl").exists():
+            for line in (folder / "trace.jsonl").read_text().splitlines():
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    pass
+        base = "/media/" + folder.relative_to(media).as_posix()
+        return {**e, "events": rows, "videos": {c: f"{base}/{c}.mp4" for c in e.get("cameras", [])}, "frames": f"{base}/run/"}
+    return None
 
 
 def _summary_t0(summary: dict) -> float | None:
@@ -192,7 +205,7 @@ def sim_recording(rows: list[dict]) -> dict | None:
 class State:
     trace: Path | None = None
     run: Path | None = None
-    real: Path = UI / "real_input"
+    media: Path = UI.parent / "media"
 
     @classmethod
     def events(cls) -> tuple[str, list[dict]]:
@@ -276,11 +289,18 @@ class Handler(BaseHTTPRequestHandler):
             f = (root / p[8:]).resolve()
             if f.is_file() and root in f.parents:
                 return self.send_file(f)
-        if p == "/api/real":
-            return self.send(json.dumps(real_input(State.real), default=str).encode(), "application/json")
-        if p.startswith("/real/"):
-            f = (State.real / p[6:]).resolve()
-            if f.is_file() and State.real.resolve() in f.parents:
+        if p == "/api/episodes":
+            kind = parse_qs(url.query).get("kind", ["sim"])[0]
+            return self.send(json.dumps(episodes(State.media, kind) if kind in MEDIA_KIND else []).encode(), "application/json")
+        if p == "/api/episode":
+            q = parse_qs(url.query)
+            kind, ep_id = q.get("kind", ["sim"])[0], q.get("id", [""])[0]
+            e = episode(State.media, kind, ep_id) if kind in MEDIA_KIND else None
+            return self.send(json.dumps(e, default=str).encode(), "application/json", 200 if e else 404)
+        if p.startswith("/media/"):
+            root = State.media.resolve()
+            f = (root / p[7:]).resolve()
+            if f.is_file() and root in f.parents:
                 return self.send_file(f)
         if p.startswith("/static/"):
             f = (STATIC / p[len("/static/"):]).resolve()
@@ -313,7 +333,7 @@ command_line = cyclopts.App()
 @command_line.default
 def main(*, port: int = 8900, trace: Path = UI / "runs" / "latest.jsonl", run: Path | None = None,
          cameras: list[str] | None = None, period: float = 0.25, no_station: bool = False,
-         real_dir: Path = UI / "real_input") -> None:
+         media_dir: Path = UI.parent / "media") -> None:
     """Serve the live view.
 
     Args:
@@ -323,9 +343,9 @@ def main(*, port: int = 8900, trace: Path = UI / "runs" / "latest.jsonl", run: P
         cameras: camera names to show (default: all the station has).
         period: camera / state poll period, s.
         no_station: replay only, do not poll a station.
-        real_dir: folder the /real page reads: a video plus the run's graph log (see REAL_INPUT).
+        media_dir: recorded runs for the episode pickers (media/sim_rollout, media/real_video).
     """
-    State.trace, State.run, State.real = trace, run, real_dir
+    State.trace, State.run, State.media = trace, run, media_dir
     if not no_station:
         threading.Thread(target=lambda: asyncio.run(poll(cameras, period)), daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)

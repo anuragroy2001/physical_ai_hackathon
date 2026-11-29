@@ -1,0 +1,6 @@
+{
+  "status": "failure",
+  "reason": "Exceeded maximum grasp attempts",
+  "placed": 0,
+  "attempts": 10
+}
