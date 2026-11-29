@@ -133,7 +133,13 @@ class Sam3Detector:
         from transformers import Sam3Model, Sam3Processor
 
         self._torch = torch
-        self._device = "cuda" if torch.cuda.is_available() else "cpu"
+        if torch.cuda.is_available():
+            self._device = "cuda"
+        elif torch.backends.mps.is_available():  # Apple Silicon GPU
+            self._device = "mps"
+        else:
+            self._device = "cpu"
+        # float16 only on CUDA; MPS keeps float32 to avoid half-precision op gaps.
         self._dtype = torch.float16 if self._device == "cuda" else torch.float32
         self._threshold = threshold
         try:
