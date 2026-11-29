@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+/tmp/
+/robots/so101/
+/.cache/
+/traces/
