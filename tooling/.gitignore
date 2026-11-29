@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.DS_Store
+Log/
+logs/
+snapshots/
+weights/
+# Model outputs: commit assets, MuJoCo exports and captures, but not the large Gaussian splats
+outputs/sam3d/
+outputs/**/gaussians.ply
+outputs/**/pointmap.npy
