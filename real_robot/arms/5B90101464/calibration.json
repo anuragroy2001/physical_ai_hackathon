@@ -2,9 +2,9 @@
   "elbow_flex": {
     "id": 3,
     "drive_mode": 0,
-    "homing_offset": 1674,
-    "range_min": 1364,
-    "range_max": 2731
+    "homing_offset": 1253,
+    "range_min": 947,
+    "range_max": 3147
   },
   "gripper": {
     "id": 6,
