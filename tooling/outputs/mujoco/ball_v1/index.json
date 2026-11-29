@@ -1,0 +1,26 @@
+[
+  {
+    "name": "20261129_115324_det0",
+    "faces": 18329,
+    "size_m": [
+      0.1085,
+      0.0614,
+      0.0687
+    ],
+    "textured": true,
+    "scale_m": 0.10899122804403305,
+    "source": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0"
+  },
+  {
+    "name": "20261129_115332_det0",
+    "faces": 17958,
+    "size_m": [
+      0.0821,
+      0.0636,
+      0.055
+    ],
+    "textured": true,
+    "scale_m": 0.08218556642532349,
+    "source": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115332_det0"
+  }
+]

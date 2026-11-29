@@ -1,0 +1,13 @@
+<mujoco model="20261129_115332_det0">
+  <asset>
+    <mesh name="20261129_115332_det0_mesh" file="mesh.obj" inertia="convex" maxhullvert="64"/>
+    <texture name="20261129_115332_det0_tex" type="2d" file="texture.png"/>
+    <material name="20261129_115332_det0_mat" texture="20261129_115332_det0_tex" specular="0.1"/>
+  </asset>
+  <worldbody>
+    <body name="20261129_115332_det0" pos="0.000 0.000 0.020">
+      <freejoint name="20261129_115332_det0_free"/>
+      <geom name="20261129_115332_det0_geom" type="mesh" mesh="20261129_115332_det0_mesh" material="20261129_115332_det0_mat" density="100.0" friction="1 0.01 0.001"/>
+    </body>
+  </worldbody>
+</mujoco>
