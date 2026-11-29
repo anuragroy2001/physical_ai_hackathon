@@ -85,6 +85,9 @@ Rules:
 - Every skill node needs exactly one edge for each outcome listed for its skill.
 - Node ids are short snake_case words.
 - Robot faults stop the run automatically. Do not add nodes for them.
+{rules}"""
+
+THROW_RULES = """\
 - Loops are how you retry. Every loop must be able to exit: adjust_aim counts throws
   and returns "exhausted" at its limit, so a throwing loop must pass through it.
 - The gripper holds one ball, so load a ball before every throw.
@@ -190,9 +193,13 @@ class GeminiPerception:
                 raise PerceptionError(f"Gemini's reply was not usable: {second}") from second
 
     async def plan_graph(
-        self, instruction: str, catalog: str, feedback: str | None = None
+        self,
+        instruction: str,
+        catalog: str,
+        feedback: str | None = None,
+        rules: str = THROW_RULES,
     ) -> str | None:
-        prompt = PLANNER_PROMPT.format(instruction=instruction, catalog=catalog)
+        prompt = PLANNER_PROMPT.format(instruction=instruction, catalog=catalog, rules=rules)
         if feedback:
             prompt += f"\nYour previous graph was rejected:\n{feedback}\nFix it.\n"
         return await self._generate(prompt, [])
