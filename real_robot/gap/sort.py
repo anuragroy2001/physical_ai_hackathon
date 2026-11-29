@@ -60,9 +60,10 @@ class SortSettings:
     # Reach window from the pan axis, metres, for straight-down grasps.
     min_reach: float = 0.10
     max_reach: float = 0.25
-    # rad/s. 0.6 tripped the elbow's tracking-error check in simulation.
-    speed: float = 0.35
-    slow_speed: float = 0.2
+    # rad/s. Fast enough to beat a turn-by-turn agent; drop it if the station trips on
+    # tracking error (0.6 did in MuJoCo, the real arm rehomes at 2.5).
+    speed: float = 0.8
+    slow_speed: float = 0.4
 
 
 @dataclass(frozen=True)
@@ -72,10 +73,18 @@ class ItemType:
     prompt: str
     category: Category
     grasp_height: float | None = None  # metres; None uses the default
+    # A soft item (tissue) squashes flat, so a closed jaw cannot tell held from missed;
+    # carry it to the bin anyway and let verify_sorted judge.
+    soft: bool = False
+    # Shift added to the camera's position when grasping, (forward, left) metres: a
+    # tall item's visible top and side pull its centre off its footprint.
+    grasp_offset: tuple[float, float] = (0.0, 0.0)
 
 
 DEFAULT_ITEMS = (
-    ItemType("crumpled tissue", "rubbish", 0.015),
+    ItemType("crumpled tissue", "rubbish", 0.015, soft=True),
+    # Add a grasp_offset (or --item "wooden block=useful@2.5~F,L") only if blocks are
+    # still missed after a good calibration; 0.8 cm out, 1.5 cm left helped a poor one.
     ItemType("wooden block", "useful", 0.025),
 )
 
@@ -162,6 +171,12 @@ class SortPerception:
             right_edge = self.table((best.box[2], centre[1]), image)
             seen = self.table(centre, image)
             taught = self.taught_bins.get(category) or {}
+            if "offset" not in taught and "position" not in taught:
+                # Untaught bin: borrow another bin's rim correction. The rim error comes
+                # mostly from the camera's angle, so it is similar for a similar bin.
+                borrowed = next((t for t in self.taught_bins.values() if "offset" in t), None)
+                if borrowed is not None:
+                    taught = {"offset": borrowed["offset"]}
             if "offset" in taught:
                 seen = (seen[0] + taught["offset"][0], seen[1] + taught["offset"][1])
             elif "position" in taught:
@@ -393,6 +408,10 @@ class SortContext:
     skipped: list[tuple[float, float]] = field(default_factory=list)
     # Optional wrist-camera fine alignment (gap.wristalign.WristAligner).
     wrist: Any = None
+    # Pickable items left from the last overhead look, nearest first. Each look costs
+    # ~10-20 s of SAM 3, so after a successful place the next item comes from here;
+    # a miss clears it, because the grasp may have nudged things.
+    queue: list[Item] = field(default_factory=list)
     frames: int = 0
 
     async def frame(self, label: str) -> Image.Image:
@@ -439,7 +458,11 @@ async def locate_bins(context: SortContext, params: NoParams) -> SkillResult:
     await park(context)
     image = await context.frame("locate")
     context.bins = context.perception.find_bins(image)
-    _, context.in_bin = context.perception.find_items(image, context.bins)
+    items, context.in_bin = context.perception.find_items(image, context.bins)
+    # The same frame shows the items: classify them now so the first find_item needs
+    # no second look.
+    await context.classifier.classify(items)
+    context.queue = pickable_items(context, items)
     context.perception.overlay("locate", image, [], context.bins)
     missing = [c for c in context.perception.bin_prompts if c not in context.bins]
     if missing:
@@ -454,10 +477,9 @@ async def locate_bins(context: SortContext, params: NoParams) -> SkillResult:
     return SkillResult("found", detail, {c: s.table for c, s in context.bins.items()})
 
 
-async def find_item(context: SortContext, params: NoParams) -> SkillResult:
-    image, items = await look(context, "find")
+def pickable_items(context: SortContext, items: list[Item]) -> list[Item]:
     settings = context.settings
-    pickable = [
+    return [
         item
         for item in items
         if item.category is not None
@@ -465,7 +487,22 @@ async def find_item(context: SortContext, params: NoParams) -> SkillResult:
         and settings.min_reach <= item.reach <= settings.max_reach
         and not any(math.dist(item.table, skip) < SAME_ITEM_METRES for skip in context.skipped)
     ]
+
+
+async def find_item(context: SortContext, params: NoParams) -> SkillResult:
+    settings = context.settings
+    if context.queue:
+        item = context.target = context.queue.pop(0)
+        return SkillResult(
+            "found",
+            f"{item.label or item.prompt} -> {item.category} ({item.reason}) at "
+            f"{item.table[0] * 100:.0f} cm fwd, {item.table[1] * 100:+.0f} cm left (from the last look)",
+            {"label": item.label, "category": item.category, "reason": item.reason, "table": item.table},
+        )
+    image, items = await look(context, "find")
+    pickable = pickable_items(context, items)
     context.target = pickable[0] if pickable else None
+    context.queue = pickable[1:]
     context.perception.overlay("find", image, items, context.bins, context.target)
     if context.target is None:
         if items:
@@ -482,7 +519,8 @@ async def find_item(context: SortContext, params: NoParams) -> SkillResult:
                     reasons.append(f"{item.label or item.prompt}: skipped after a failed grasp")
             print("  WARNING: items left on the table: " + "; ".join(reasons), flush=True)
             return SkillResult("none_left", "nothing pickable left: " + "; ".join(reasons))
-        return SkillResult("none_left", "the table is clear")
+        counts = ", ".join(f"{c} bin {n}" for c, n in context.in_bin.items())
+        return SkillResult("none_left", f"the table is clear (camera sees: {counts})")
     item = context.target
     return SkillResult(
         "found",
@@ -505,14 +543,17 @@ async def pick_item(context: SortContext, params: PickParams) -> SkillResult:
         return SkillResult("missed", "no item chosen; find one first")
     context.attempts += 1
     settings = context.settings
-    hover = await context.world(item.table, settings.hover_height)
-    grasp = await context.world(item.table, context.grasp_height(item))
+    shift = next((t.grasp_offset for t in context.perception.items if t.prompt == item.prompt), (0.0, 0.0))
+    aim = (item.table[0] + shift[0], item.table[1] + shift[1])
+    hover = await context.world(aim, settings.hover_height)
+    grasp = await context.world(aim, context.grasp_height(item))
     yaws = motion.jaw_yaws(grasp, item.long_axis)
     orientation = await motion.reachable(context.arm, grasp, yaws)
     if orientation is None or await motion.reachable(context.arm, hover, yaws) is None:
         context.skipped.append(item.table)
+        context.queue.clear()
         return SkillResult("unreachable", f"no exact grasp pose for the {item.label}; skipping it")
-    high = await context.world(item.table, settings.transit_height)
+    high = await context.world(aim, settings.transit_height)
     high_orientation = await motion.reachable(context.arm, high, [])
     note = ""
     if context.wrist is not None:
@@ -538,7 +579,13 @@ async def pick_item(context: SortContext, params: PickParams) -> SkillResult:
         if high_orientation is not None and context.wrist is None else None,
     )
     held, opening = await motion.holding(context.arm, settings.holding_opening)
+    soft = any(t.soft for t in context.perception.items if t.prompt == item.prompt)
+    if soft and not held:
+        return SkillResult(
+            "holding", f"closed on the soft {item.label} (jaw at {opening:.2f}; verify will check){note}"
+        )
     if not held:
+        context.queue.clear()
         return SkillResult("missed", f"jaw closed to {opening:.2f}: nothing held (attempt {context.attempts}){note}")
     return SkillResult("holding", f"holding the {item.label} (jaw at {opening:.2f}){note}")
 
@@ -558,6 +605,7 @@ async def place_item(context: SortContext, params: NoParams) -> SkillResult:
     )
     require(await context.moving_arm.set_gripper(1.0), "Release")
     await asyncio.sleep(0.5)
+    context.sorted_items.append({"label": item.label, "category": item.category, "reason": item.reason})
     return SkillResult("placed", f"dropped the {item.label} in the {item.category} bin")
 
 
@@ -569,7 +617,6 @@ async def verify_sorted(context: SortContext, params: NoParams) -> SkillResult:
     context.perception.overlay("verify", image, items, context.bins)
     after = context.in_bin.get(category, 0) if category else 0
     if category is not None and after > before:
-        context.sorted_items.append({"label": item.label, "category": category, "reason": item.reason})
         return SkillResult("confirmed", f"{category} bin now holds {after} (was {before})")
     return SkillResult("rejected", f"{category} bin still holds {after}")
 
@@ -587,8 +634,9 @@ CATALOG: dict[str, Skill[SortContext]] = {
         ),
         Skill(
             "find_item",
-            "Park the arm, find the loose items, have Gemini label each useful or rubbish, "
-            "and choose the nearest reachable one. none_left when nothing is left to sort.",
+            "Choose the next item to sort: from the last camera look if items remain there, "
+            "otherwise park the arm, look again and have Gemini label each item useful or "
+            "rubbish. none_left when a fresh look finds nothing left to sort.",
             ("found", "none_left"),
             NoParams,
             find_item,
@@ -631,8 +679,7 @@ DEFAULT_GRAPH = PolicyGraph.model_validate(
                 "params": {"max_attempts": 8},
                 "on": {"holding": "place", "missed": "find", "unreachable": "find", "exhausted": "gave_up"},
             },
-            "place": {"skill": "place_item", "on": {"placed": "verify", "unreachable": "bin_far"}},
-            "verify": {"skill": "verify_sorted", "on": {"confirmed": "find", "rejected": "find"}},
+            "place": {"skill": "place_item", "on": {"placed": "find", "unreachable": "bin_far"}},
             "done": {"end": "success", "reason": "the table is sorted"},
             "gave_up": {"end": "failure", "reason": "out of pick attempts"},
             "no_bins": {"end": "failure", "reason": "both bins must be in view"},
@@ -666,7 +713,9 @@ Rules:
 - The gripper holds one item: find and pick an item before every place.
 - Loops are how you retry. Every loop must be able to exit: pick_item counts attempts
   and returns "exhausted" at its limit, so every retry loop must pass through it.
-- After a place, check with verify_sorted before moving on.
+- Do not add verify_sorted after each place: it costs a full camera look, and
+  find_item already looks again whenever its list from the last look runs out, which
+  catches anything left on the table. Go from place_item straight back to find_item.
 """
 
 

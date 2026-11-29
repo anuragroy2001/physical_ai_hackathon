@@ -11,3 +11,5 @@ __pycache__/
 
 # Calibration images show people at the table; keep them local
 /calibration-*.jpg
+/touch_points-*.json
+/calibration-[0-9]*.json
