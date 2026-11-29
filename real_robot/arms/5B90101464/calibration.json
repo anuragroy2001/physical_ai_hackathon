@@ -16,9 +16,9 @@
   "shoulder_lift": {
     "id": 2,
     "drive_mode": 0,
-    "homing_offset": 2033,
-    "range_min": 1243,
-    "range_max": 2851
+    "homing_offset": -1690,
+    "range_min": 874,
+    "range_max": 3221
   },
   "shoulder_pan": {
     "id": 1,
