@@ -1,0 +1,1105 @@
+{
+  "blocker": null,
+  "completed_stages": [
+    "asset-validation",
+    "pipeline-config",
+    "image-mask-preprocessing",
+    "external-pointmap",
+    "official-preprocessing",
+    "sparse-structure",
+    "structured-latent",
+    "gaussian-decoder",
+    "ply-export",
+    "mesh-decoder",
+    "glb-export"
+  ],
+  "glb_output_path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/mesh.glb",
+  "image_path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/captures/ball_v1/20261129_115324/frame_color.png",
+  "mask_path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/captures/ball_v1/20261129_115324/det0_mask.png",
+  "metadata": {
+    "asset_validation": {
+      "missing": [],
+      "model_dir": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/weights/sam-3d-objects-mlx/checkpoints",
+      "pipeline_path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/weights/sam-3d-objects-mlx/checkpoints/pipeline.yaml",
+      "present": [
+        "checkpoints/pipeline.yaml"
+      ],
+      "ready": true,
+      "root": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/weights/sam-3d-objects-mlx"
+    },
+    "exact_mode": true,
+    "external_pointmap": {
+      "dtype": "float32",
+      "file_format": "npy",
+      "finite_count": 634476,
+      "nan_count": 2130324,
+      "original_dtype": "float32",
+      "original_shape": [
+        720,
+        1280,
+        3
+      ],
+      "shape": [
+        720,
+        1280,
+        3
+      ],
+      "source_clipping_match": "deferred",
+      "source_intrinsics_match": "deferred",
+      "source_numeric_match": "not_claimed",
+      "source_path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/pointmap.npy"
+    },
+    "gaussian_decoder": {
+      "fields": {
+        "gaussian_count": 523968,
+        "num_gaussians_per_coord": 32,
+        "num_input_coords": 16374,
+        "output_channels": 448,
+        "perturb_offset": true,
+        "resolution": 64,
+        "scaling_activation": "softplus"
+      },
+      "geometry_quality": {
+        "axis_range": [
+          0.9931619763374329,
+          0.5560683608055115,
+          0.6232696175575256
+        ],
+        "min_axis_range": 0.5560683608055115,
+        "min_axis_range_threshold": 0.05,
+        "status": "nominal"
+      },
+      "network_channel_stats": {
+        "_features_dc": {
+          "finite_count": 1571904,
+          "max": 2.8180155754089355,
+          "mean": 1.1372597217559814,
+          "min": -1.1734192371368408,
+          "nan_count": 0,
+          "neginf_count": 0,
+          "posinf_count": 0,
+          "shape": [
+            16374,
+            96
+          ],
+          "std": 0.3138990104198456
+        },
+        "_opacity": {
+          "finite_count": 523968,
+          "max": 18.783899307250977,
+          "mean": 7.703413963317871,
+          "min": -2.6437153816223145,
+          "nan_count": 0,
+          "neginf_count": 0,
+          "posinf_count": 0,
+          "shape": [
+            16374,
+            32
+          ],
+          "std": 3.0284266471862793
+        },
+        "_rotation": {
+          "finite_count": 2095872,
+          "max": 6.35321044921875,
+          "mean": -1.807339072227478,
+          "min": -11.52405834197998,
+          "nan_count": 0,
+          "neginf_count": 0,
+          "posinf_count": 0,
+          "shape": [
+            16374,
+            128
+          ],
+          "std": 3.3524281978607178
+        },
+        "_scaling": {
+          "finite_count": 1571904,
+          "max": 1.9165124893188477,
+          "mean": -5.346160411834717,
+          "min": -16.37380599975586,
+          "nan_count": 0,
+          "neginf_count": 0,
+          "posinf_count": 0,
+          "shape": [
+            16374,
+            96
+          ],
+          "std": 4.771178245544434
+        },
+        "_xyz": {
+          "finite_count": 1571904,
+          "max": 8.258586883544922,
+          "mean": -0.02887234091758728,
+          "min": -7.830175876617432,
+          "nan_count": 0,
+          "neginf_count": 0,
+          "posinf_count": 0,
+          "shape": [
+            16374,
+            96
+          ],
+          "std": 1.044501543045044
+        }
+      },
+      "network_output_shape": [
+        16374,
+        448
+      ],
+      "network_output_stats": {
+        "finite_count": 7335552,
+        "max": 18.783899307250977,
+        "mean": -0.874233067035675,
+        "min": -16.37380599975586,
+        "nan_count": 0,
+        "neginf_count": 0,
+        "posinf_count": 0,
+        "shape": [
+          16374,
+          448
+        ],
+        "std": 4.450704574584961
+      },
+      "opacity_quality": {
+        "alpha_gt_0_5_fraction": 0.9511783162330524,
+        "alpha_max": 0.9999998807907104,
+        "alpha_mean": 0.9339469075202942,
+        "alpha_min": 0.007837709970772266,
+        "high_opacity_threshold": 0.75,
+        "status": "high-opacity"
+      },
+      "xyz_stats": {
+        "axis_range": [
+          0.9931619763374329,
+          0.5560683608055115,
+          0.6232696175575256
+        ],
+        "count": 523968,
+        "max": [
+          0.49710434675216675,
+          0.2733422517776489,
+          0.3137480616569519
+        ],
+        "min": [
+          -0.4960576295852661,
+          -0.28272610902786255,
+          -0.30952155590057373
+        ],
+        "min_axis_range": 0.5560683608055115
+      }
+    },
+    "glb_export": {
+      "artifact_role": "textured preview mesh GLB baked from SAM3D Gaussian colors",
+      "bytes_written": 1382272,
+      "face_count": 18329,
+      "format": "glb",
+      "has_normals": true,
+      "has_texture": true,
+      "has_vertex_color": false,
+      "path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/mesh.glb",
+      "postprocess": {
+        "boundary_edges": 268,
+        "cleaned_faces": 878422,
+        "cleaned_vertices": 438794,
+        "component_faces_removed": 85648,
+        "components_after": 2,
+        "components_before": 1567,
+        "components_removed": 1533,
+        "degenerate_faces_removed": 0,
+        "duplicate_faces_removed": 250,
+        "final_faces": 18329,
+        "final_vertices": 9100,
+        "has_normals": true,
+        "has_vertex_color": true,
+        "hole_fill": {
+          "boundary_edges_before": 36,
+          "clean_boundary_loops": 4,
+          "faces_added": 10,
+          "filled_loops": 2,
+          "skipped_complex_components": 0,
+          "skipped_large_loops": 2,
+          "vertices_added": 2
+        },
+        "invalid_faces_removed": 0,
+        "min_component_face_fraction": 0.0005,
+        "min_component_faces": 256,
+        "mode": "cleaned",
+        "nonmanifold_edges": 216,
+        "nonmanifold_edges_including_boundary": 484,
+        "original_faces": 964060,
+        "original_vertices": 484686,
+        "post_simplify_component_faces_removed": 1421,
+        "post_simplify_components_removed": 47,
+        "simplification_target_faces": 20000,
+        "simplified": true,
+        "smoothed": false,
+        "smoothing_iterations": 0,
+        "unreferenced_vertices_removed": 46766
+      },
+      "texture": {
+        "backend": "gaussian-kdtree",
+        "base_color_shape": [
+          1024,
+          1024,
+          4
+        ],
+        "elapsed_seconds": 1.7990519169979962,
+        "final_coverage_ratio": 1.0,
+        "gaussian_count": 523968,
+        "k_neighbors": 8,
+        "raster_texel_count": 682904,
+        "raw_coverage_ratio": 0.6512680053710938,
+        "sampled_texel_count": 682904,
+        "texel_chunk_size": 262144,
+        "texture_size": 1024,
+        "unwrap_backend": "xatlas-global",
+        "unwrap_chart_count": 1351,
+        "unwrap_chunks": 1,
+        "unwrap_seconds": 0.5842123330075992,
+        "unwrap_utilization": 0.7619749307632446,
+        "xatlas_face_guard": 400000
+      },
+      "vertex_count": 16327
+    },
+    "glb_postprocess": {
+      "gaussian_k": 8,
+      "min_component_face_fraction": 0.0005,
+      "min_component_faces": 256,
+      "mode": "cleaned",
+      "simplify": true,
+      "smooth_iterations": 0,
+      "target_faces": 20000,
+      "texel_chunk_size": 262144,
+      "texture": "gaussian",
+      "texture_size": 1024,
+      "xatlas_face_guard": 400000
+    },
+    "input": {
+      "foreground_pixels": 8996,
+      "image_path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/captures/ball_v1/20261129_115324/frame_color.png",
+      "mask_path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/captures/ball_v1/20261129_115324/det0_mask.png",
+      "rgba_shape": [
+        720,
+        1280,
+        4
+      ],
+      "size": [
+        1280,
+        720
+      ]
+    },
+    "memory_profile": "large",
+    "mesh_decoder": {
+      "config": {
+        "extraction_resolution": 256,
+        "latent_channels": 8,
+        "model_channels": 768,
+        "num_blocks": 12,
+        "num_heads": 12,
+        "resolution": 64,
+        "use_color": true,
+        "window_size": 8
+      },
+      "extraction": {
+        "dense_cube_count": 16777216,
+        "dense_vertex_count": 16974593,
+        "dual_vertex_candidate_count": 484686,
+        "estimated_flexicubes_bytes": 1982158248,
+        "extraction_resolution": 256,
+        "face_count": 964060,
+        "flexicubes_memory_estimate": {
+          "dense_cube_vertex_indices": 1073741824,
+          "dual_group_arrays": 324736608,
+          "dual_vertex_arrays": 262882016,
+          "estimated_flexicubes_bytes": 1982158248,
+          "surface_all_edges": 92781888,
+          "surface_edge_maps": 98580756,
+          "triangulation_arrays": 121721556,
+          "unique_surface_edges": 7713600
+        },
+        "has_vertex_attrs": true,
+        "has_vertex_color": true,
+        "layout": {
+          "color": {
+            "range": [
+              53,
+              101
+            ],
+            "shape": [
+              8,
+              6
+            ],
+            "size": 48
+          },
+          "deform": {
+            "range": [
+              8,
+              32
+            ],
+            "shape": [
+              8,
+              3
+            ],
+            "size": 24
+          },
+          "sdf": {
+            "range": [
+              0,
+              8
+            ],
+            "shape": [
+              8,
+              1
+            ],
+            "size": 8
+          },
+          "weights": {
+            "range": [
+              32,
+              53
+            ],
+            "shape": [
+              21
+            ],
+            "size": 21
+          }
+        },
+        "max_flexicubes_bytes": 80000000000,
+        "memory_estimate": {
+          "deformed_vertices": 203695116,
+          "dense_cube_weights": 1409286144,
+          "dense_vertex_attrs": 678983720,
+          "grid_vertices": 203695116,
+          "total": 2495660096
+        },
+        "sdf_bias": -0.00390625,
+        "sparse_cube_count": 1047936,
+        "sparse_vertex_count": 1251965,
+        "surface_cube_count": 483239,
+        "surface_edge_count": 482100,
+        "use_color": true,
+        "vertex_count": 484686
+      },
+      "feature_decoder": {
+        "feature_shape": [
+          1047936,
+          101
+        ],
+        "input_tokens": 16374,
+        "resolution": 64,
+        "subdivisions": [
+          {
+            "block": 0,
+            "input_tokens": 16374,
+            "output_tokens": 130992
+          },
+          {
+            "block": 1,
+            "input_tokens": 130992,
+            "output_tokens": 1047936
+          }
+        ],
+        "torso_tokens": 16374
+      },
+      "memory_profile": {
+        "max_dense_bytes": 24000000000,
+        "max_flexicubes_bytes": 80000000000
+      },
+      "raw_mesh": {
+        "artifact_role": "raw SAM3D mesh-decoder preview surface before GLB postprocess",
+        "face_count": 964060,
+        "has_vertex_color": true,
+        "vertex_count": 484686
+      }
+    },
+    "mlx_memory": {
+      "after-mesh-decoder": {
+        "active_bytes": 12,
+        "peak_bytes": 9152978912
+      },
+      "after-official-preprocessing": {
+        "active_bytes": 0,
+        "peak_bytes": 0
+      },
+      "after-ply-export": {
+        "active_bytes": 524300,
+        "peak_bytes": 9152978912
+      },
+      "after-sparse-structure": {
+        "active_bytes": 12,
+        "peak_bytes": 9152978912
+      },
+      "after-structured-latent": {
+        "active_bytes": 524300,
+        "peak_bytes": 9152978912
+      },
+      "final": {
+        "active_bytes": 12,
+        "peak_bytes": 9152978912
+      },
+      "start": {
+        "active_bytes": 0,
+        "peak_bytes": 0
+      }
+    },
+    "moge": {
+      "reason": "external pointmap input supplied",
+      "skipped": true
+    },
+    "moge_root": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/weights/sam-3d-objects-mlx/moge",
+    "official_preprocessing": {
+      "crop_box": [
+        435,
+        255,
+        593,
+        413
+      ],
+      "image_shape": [
+        3,
+        518,
+        518
+      ],
+      "mask_foreground_fraction": 0.3601206004680908,
+      "mask_shape": [
+        1,
+        518,
+        518
+      ],
+      "output_size": 518,
+      "pointmap_finite_fraction": 0.12484160939759395,
+      "pointmap_finite_in_mask_fraction": 0.12440364693828974,
+      "pointmap_scale": [
+        0.35572296380996704,
+        0.35572296380996704,
+        0.35572296380996704
+      ],
+      "pointmap_shape": [
+        3,
+        518,
+        518
+      ],
+      "pointmap_shift": [
+        0.06114838272333145,
+        0.0018410057527944446,
+        0.3089999854564667
+      ],
+      "rgb_image_mask_foreground_fraction": 0.00547845142439737,
+      "rgb_image_mask_shape": [
+        1,
+        518,
+        518
+      ],
+      "rgb_image_shape": [
+        3,
+        518,
+        518
+      ],
+      "rgb_pointmap_finite_fraction": 0.5669563661841655,
+      "rgb_pointmap_finite_in_mask_fraction": 0.12176870748299319,
+      "rgb_pointmap_shape": [
+        3,
+        518,
+        518
+      ]
+    },
+    "pipeline": {
+      "checkpoints": [
+        {
+          "prefixes": [
+            "_base_models"
+          ],
+          "relative_path": "ss_generator.safetensors",
+          "role": "ss_generator",
+          "tensor_count": 1741
+        },
+        {
+          "prefixes": [
+            "_base_models"
+          ],
+          "relative_path": "slat_generator.safetensors",
+          "role": "slat_generator",
+          "tensor_count": 1225
+        },
+        {
+          "prefixes": [
+            "blocks",
+            "input_layer",
+            "middle_block",
+            "out_layer"
+          ],
+          "relative_path": "ss_decoder.safetensors",
+          "role": "ss_decoder",
+          "tensor_count": 74
+        },
+        {
+          "prefixes": [
+            "blocks",
+            "input_layer",
+            "offset_perturbation",
+            "out_layer"
+          ],
+          "relative_path": "slat_decoder_gs.safetensors",
+          "role": "slat_decoder_gs",
+          "tensor_count": 101
+        },
+        {
+          "prefixes": [
+            "blocks",
+            "input_layer",
+            "out_layer",
+            "upsample"
+          ],
+          "relative_path": "slat_decoder_mesh.safetensors",
+          "role": "slat_decoder_mesh",
+          "tensor_count": 120
+        }
+      ],
+      "decode_formats": [
+        "gaussian",
+        "mesh"
+      ],
+      "dtype": "float16",
+      "rendering_engine": null,
+      "target": "sam3d_objects.pipeline.inference_pipeline_pointmap.InferencePipelinePointMap"
+    },
+    "ply_export": {
+      "bytes_written": 35630240,
+      "fields": [
+        "x",
+        "y",
+        "z",
+        "nx",
+        "ny",
+        "nz",
+        "f_dc_0",
+        "f_dc_1",
+        "f_dc_2",
+        "opacity",
+        "scale_0",
+        "scale_1",
+        "scale_2",
+        "rot_0",
+        "rot_1",
+        "rot_2",
+        "rot_3"
+      ],
+      "format": "binary_little_endian",
+      "path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/gaussians.ply",
+      "vertex_count": 523968
+    },
+    "pointmap_source": "external",
+    "quality_issues": [
+      {
+        "dense_threshold": 0.05,
+        "kind": "sparse_structure",
+        "positive_fraction": 0.1168212890625,
+        "reason": "sparse-structure occupancy is outside the nominal range",
+        "saturated_threshold": 0.1,
+        "status": "saturated"
+      },
+      {
+        "alpha_gt_0_5_fraction": 0.9511783162330524,
+        "high_opacity_threshold": 0.75,
+        "kind": "gaussian_opacity",
+        "reason": "gaussian opacity distribution is outside the nominal range",
+        "status": "high-opacity"
+      }
+    ],
+    "requested_outputs": {
+      "gaussians_ply": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/gaussians.ply",
+      "mesh_glb": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/mesh.glb"
+    },
+    "seed": 42,
+    "slat_cfg_interval": [
+      0.0,
+      500.0
+    ],
+    "slat_cfg_strength": 1.0,
+    "slat_cfg_strength_requested": null,
+    "slat_condition": {
+      "chunks": [
+        {
+          "name": "image/cropped",
+          "shape": [
+            1,
+            1374,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1406976,
+            "max": 6.486584663391113,
+            "mean": 0.001872196327894926,
+            "min": -6.431940078735352,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.470127135515213
+          }
+        },
+        {
+          "name": "rgb_image/full",
+          "shape": [
+            1,
+            1374,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1406976,
+            "max": 6.374907970428467,
+            "mean": 0.0034985681995749474,
+            "min": -7.293999195098877,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.48517242074012756
+          }
+        },
+        {
+          "name": "mask/cropped",
+          "shape": [
+            1,
+            1374,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1406976,
+            "max": 6.683018207550049,
+            "mean": 0.01109700184315443,
+            "min": -4.281858921051025,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.42854323983192444
+          }
+        },
+        {
+          "name": "rgb_image_mask/full",
+          "shape": [
+            1,
+            1374,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1406976,
+            "max": 5.997248649597168,
+            "mean": 0.023192625492811203,
+            "min": -4.190097808837891,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.46791884303092957
+          }
+        }
+      ],
+      "dino_prenorm_features": true,
+      "kind": "slat",
+      "materialized_token_shape": [
+        1,
+        5496,
+        1024
+      ],
+      "token_shape": [
+        1,
+        5496,
+        1024
+      ]
+    },
+    "slat_rescale_t": 1.0,
+    "slat_rescale_t_requested": null,
+    "sparse_structure": {
+      "coords_axis_stats": {
+        "axis_range": [
+          63,
+          36,
+          41
+        ],
+        "count": 16374,
+        "max": [
+          63,
+          49,
+          52
+        ],
+        "min": [
+          0,
+          13,
+          11
+        ],
+        "min_axis_range": 36
+      },
+      "coords_original_axis_stats": {
+        "axis_range": [
+          63,
+          36,
+          41
+        ],
+        "count": 30624,
+        "max": [
+          63,
+          49,
+          52
+        ],
+        "min": [
+          0,
+          13,
+          11
+        ],
+        "min_axis_range": 36
+      },
+      "coords_original_shape": [
+        30624,
+        4
+      ],
+      "coords_shape": [
+        16374,
+        4
+      ],
+      "decoder": {
+        "coords_count": 16374,
+        "coords_original_count": 30624,
+        "downsample_factor": 1,
+        "occupancy_max": 89.70039367675781,
+        "occupancy_mean": -71.25994110107422,
+        "occupancy_min": -115.5352554321289,
+        "occupancy_positive_fraction": 0.1168212890625,
+        "occupancy_shape": [
+          1,
+          1,
+          64,
+          64,
+          64
+        ],
+        "occupancy_std": 49.46113586425781,
+        "prune_neighbor_axes_dist": 1
+      },
+      "flow": {
+        "attention_chunk_size": 256,
+        "cfg_interval": [
+          0.0,
+          500.0
+        ],
+        "cfg_strength": 7.0,
+        "latent_shapes": {
+          "6drotation_normalized": [
+            1,
+            1,
+            6
+          ],
+          "scale": [
+            1,
+            1,
+            3
+          ],
+          "shape": [
+            1,
+            4096,
+            8
+          ],
+          "translation": [
+            1,
+            1,
+            3
+          ],
+          "translation_scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "num_blocks": 24,
+        "num_heads": 16,
+        "rescale_t": 3.0,
+        "schedule": [
+          0.0,
+          0.013698629103600979,
+          0.02816901169717312,
+          0.043478261679410934,
+          0.05970149114727974,
+          0.07692307978868484,
+          0.095238097012043,
+          0.1147540956735611,
+          0.1355932056903839,
+          0.15789474546909332,
+          0.1818181872367859,
+          0.2075471729040146,
+          0.23529411852359772,
+          0.26530611515045166,
+          0.2978723347187042,
+          0.3333333432674408,
+          0.3720930218696594,
+          0.41463416814804077,
+          0.46153849363327026,
+          0.5135135054588318,
+          0.5714285969734192,
+          0.6363635659217834,
+          0.7096773982048035,
+          0.7931034564971924,
+          0.8888888359069824,
+          1.0
+        ],
+        "steps": 25,
+        "time_scale": 1000.0
+      },
+      "geometry_quality": {
+        "axis_range": [
+          63,
+          36,
+          41
+        ],
+        "min_axis_range": 36,
+        "min_axis_range_threshold": 3,
+        "status": "nominal"
+      },
+      "occupancy_quality": {
+        "dense_threshold": 0.05,
+        "positive_fraction": 0.1168212890625,
+        "saturated_threshold": 0.1,
+        "status": "saturated"
+      },
+      "pose": {
+        "pose_target_convention": "ScaleShiftInvariant",
+        "rotation_shape": [
+          1,
+          4
+        ],
+        "scale_shape": [
+          1,
+          3
+        ],
+        "translation_scale_mean": 1.0887744426727295,
+        "translation_shape": [
+          1,
+          3
+        ]
+      }
+    },
+    "ss_cfg_interval": [
+      0.0,
+      500.0
+    ],
+    "ss_cfg_strength": 7.0,
+    "ss_condition": {
+      "chunks": [
+        {
+          "name": "image/cropped",
+          "shape": [
+            1,
+            1370,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1402880,
+            "max": 4.731626510620117,
+            "mean": -0.004510597791522741,
+            "min": -6.649393558502197,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.6264851093292236
+          }
+        },
+        {
+          "name": "rgb_image/full",
+          "shape": [
+            1,
+            1370,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1402880,
+            "max": 5.449916362762451,
+            "mean": 0.000512010243255645,
+            "min": -6.761937141418457,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.571351945400238
+          }
+        },
+        {
+          "name": "mask/cropped",
+          "shape": [
+            1,
+            1370,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1402880,
+            "max": 4.226604461669922,
+            "mean": 0.00011669479863485321,
+            "min": -3.652630567550659,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.33700549602508545
+          }
+        },
+        {
+          "name": "rgb_image_mask/full",
+          "shape": [
+            1,
+            1370,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1402880,
+            "max": 4.171407222747803,
+            "mean": -0.0005992226069793105,
+            "min": -3.4885196685791016,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.3606811463832855
+          }
+        },
+        {
+          "name": "pointmap/cropped",
+          "shape": [
+            1,
+            1024,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1048576,
+            "max": 2.6140153408050537,
+            "mean": -0.005216442048549652,
+            "min": -2.7550036907196045,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.5678731799125671
+          }
+        },
+        {
+          "name": "rgb_pointmap/full",
+          "shape": [
+            1,
+            1024,
+            1024
+          ],
+          "stats": {
+            "finite_count": 1048576,
+            "max": 4.3187642097473145,
+            "mean": -0.0020692781545221806,
+            "min": -4.191483497619629,
+            "nan_count": 0,
+            "neginf_count": 0,
+            "posinf_count": 0,
+            "std": 0.6410357356071472
+          }
+        }
+      ],
+      "dino_prenorm_features": false,
+      "kind": "ss",
+      "materialized_token_shape": [
+        1,
+        7528,
+        1024
+      ],
+      "pointmap_windows": 1024,
+      "token_shape": [
+        1,
+        7528,
+        1024
+      ]
+    },
+    "ss_rescale_t": 3.0,
+    "stage1_steps": 25,
+    "stage2_steps": 25,
+    "structured_latent": {
+      "attention_chunk_size": 192,
+      "cfg_interval": [
+        0.0,
+        500.0
+      ],
+      "cfg_strength": 1.0,
+      "coords_shape": [
+        16374,
+        4
+      ],
+      "feature_shape": [
+        16374,
+        8
+      ],
+      "feature_stats": {
+        "finite_count": 130992,
+        "max": 6.52379035949707,
+        "mean": -1.7347954511642456,
+        "min": -8.31348991394043,
+        "nan_count": 0,
+        "neginf_count": 0,
+        "posinf_count": 0,
+        "shape": [
+          16374,
+          8
+        ],
+        "std": 2.7098679542541504
+      },
+      "num_blocks": 24,
+      "num_heads": 16,
+      "rescale_t": 1.0,
+      "schedule": [
+        0.0,
+        0.03999999910593033,
+        0.07999999821186066,
+        0.11999999731779099,
+        0.1599999964237213,
+        0.20000000298023224,
+        0.23999999463558197,
+        0.2800000011920929,
+        0.3199999928474426,
+        0.36000001430511475,
+        0.4000000059604645,
+        0.4399999976158142,
+        0.47999998927116394,
+        0.5199999809265137,
+        0.5600000023841858,
+        0.6000000238418579,
+        0.6399999856948853,
+        0.6800000071525574,
+        0.7200000286102295,
+        0.7599999904632568,
+        0.800000011920929,
+        0.8399999737739563,
+        0.8799999952316284,
+        0.9200000166893005,
+        0.9599999785423279,
+        1.0
+      ],
+      "slat_mean": [
+        0.12211431,
+        0.37204156,
+        -1.26521907,
+        -2.05276058,
+        -3.10432536,
+        -0.11294304,
+        -0.85146744,
+        0.45506954
+      ],
+      "slat_std": [
+        2.37326008,
+        2.13174402,
+        2.2413953,
+        2.30589401,
+        2.1191894,
+        1.8969511,
+        2.41684989,
+        2.08374642
+      ],
+      "steps": 25,
+      "token_count": 16374
+    }
+  },
+  "output_path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/gaussians.ply",
+  "outputs": [
+    {
+      "kind": "gaussian-ply",
+      "name": "gaussians.ply",
+      "path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/gaussians.ply"
+    },
+    {
+      "kind": "mesh-glb",
+      "name": "mesh.glb",
+      "path": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/outputs/assets/ball_v1/20261129_115324_det0/mesh.glb"
+    }
+  ],
+  "root": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/weights/sam-3d-objects-mlx"
+}
