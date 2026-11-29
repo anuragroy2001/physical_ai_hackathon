@@ -1,0 +1,45 @@
+{
+  "capture": "/Users/lionelchong/git-repos/physical_ai_hackathon/tooling/captures/ball_v1/20261129_115324",
+  "det": 0,
+  "sam3": {
+    "det": 0,
+    "score": 0.7837891578674316,
+    "box_xyxy": [
+      447.31976318359375,
+      280.936279296875,
+      582.871337890625,
+      388.502685546875
+    ],
+    "mask_px": 8996,
+    "depth_points": 964,
+    "valid_depth_fraction": 0.10715873721654068,
+    "median_xyz_mm": [
+      -61.1483841905788,
+      -2.3226211617734727,
+      309.0
+    ],
+    "revolved": {
+      "mode": "axis",
+      "center_mm": [
+        -44.3,
+        -0.2,
+        320.5
+      ],
+      "axis_dir": [
+        -0.822,
+        -0.457,
+        0.34
+      ],
+      "radius_mm": 12.9,
+      "length_mm": 22.7,
+      "symmetry_residual_mm": 1.53,
+      "symmetry_residual_rel": 0.118,
+      "quality": "fair",
+      "visible_points": 964,
+      "elongation": 1.43,
+      "slices": 8
+    }
+  },
+  "steps": 25,
+  "target_faces": 20000
+}
