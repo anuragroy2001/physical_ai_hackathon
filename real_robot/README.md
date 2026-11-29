@@ -40,6 +40,56 @@ and `/cameras` GET routes and nothing that can move the arm. Start the station f
 `--station http://127.0.0.1:8899` points it at a station on another port, and
 `--host 0.0.0.0` lets teammates on the same network watch.
 
+## Table sorter: Gemini decides useful vs rubbish
+
+An overhead camera sees the table. SAM 3 finds the items and the two bins, Gemini labels
+each item useful or rubbish (with a reason) from its crop, and the arm picks each one
+straight down and drops it in its bin: glass bowl = useful, colander = rubbish. Gemini
+also writes the skill graph from the instruction. Tested: detection and classification on
+a real overhead frame; every pick and place move in MuJoCo. Not yet run on the real arm.
+
+```
+locate_bins → find_item → pick_item → place_item → verify_sorted ─┐
+                  ▲  none_left → success   └ missed/unreachable ─┤
+                  └──────────────────────────────────────────────┘
+```
+
+**Layout (the arm can only point straight down 10-25 cm from its base axis):**
+items 10-25 cm from the middle of the base, spread out, not touching; bins on the left
+and right about 20-25 cm out; overhead camera pointing straight down, seeing the base,
+the items and both bins.
+
+**1. Station with both cameras** (device numbers from `uv run rua camera-devices`):
+```sh
+WRIST_CAMERA=1 OVERHEAD_CAMERA=2 scripts/real_station.sh
+scripts/viewer.sh        # optional, http://127.0.0.1:8790
+```
+**2. Calibrate the overhead camera (once per camera position).** Lay an A4 sheet flat,
+long side pointing away from the arm, centred on its forward line, nothing pale touching
+it. Measure the base axis to the sheet's near edge, then:
+```sh
+uv run python calibrate_a4.py --near-cm 12 --arm-side right
+```
+Open `calibration-check.jpg`: the red cross must sit on the middle of the base, the red
+arrow point where the arm faces, the blue arrow to the arm's left. Remove the sheet. If
+the sheet is not found, read its corners off `calibration-frame.jpg` and pass
+`--pixels "u,v u,v u,v u,v"` (near-left, near-right, far-right, far-left).
+
+**3. Check what it sees, without moving:**
+```sh
+uv run python sort_table.py --look-only
+```
+Check the overlay in `runs/sort-*/`: both bins outlined, every item labelled with a
+sensible position in cm.
+
+**4. Sort:**
+```sh
+uv run python sort_table.py "Tidy the table: keep the useful things, bin the rubbish."
+```
+Options: `--item "PROMPT=useful|rubbish@GRASP_CM"` (repeatable) for other objects,
+`--useful-bin`/`--rubbish-bin` for other containers, `--criteria "..."` to steer Gemini,
+`--classify fixed --graph default` to run without Gemini, `--plan-only` to print the graph.
+
 ## Graph-as-policy ball thrower
 Gemini turns a spoken instruction into a graph of local skills, and that is all it does.
 A local executor walks the graph. SAM 3 and table geometry judge the camera frames, and
