@@ -1,11 +1,11 @@
 """Wrist-camera-only perception: the arm itself is the camera mount.
 
-There is no fixed camera and no table calibration. The arm holds a "look" pose that
-points the wrist camera down at the landing area, turns until the bin is centred in
-view, and throws along that heading. The turn that centres the bin also measures the
-camera's scale: a known change in heading moves the bin a measured number of pixels,
-which fixes the focal length. With the camera's height and tilt from the arm model,
-every pixel then maps to a point on the table.
+There is no fixed camera and no calibration file, and nothing here assumes where the
+camera sits on the gripper or what lens it has. The arm holds a "look" pose that points
+the wrist camera at the landing area and turns until the bin is centred in view; it
+then throws along that heading. Everything is measured in the image, relative to the
+bin: the turn that centres the bin gives pixels per degree, and the bin's known width
+gives pixels per centimetre.
 """
 
 import asyncio
@@ -22,39 +22,54 @@ from gap.vision import Detection, Detector, LocalPerception, decode
 if TYPE_CHECKING:
     from gap.skills import ThrowContext
 
-# Pitch joints (shoulder_lift, elbow_flex, wrist_flex) and wrist_roll of the look pose.
-# The roll puts the camera above the gripper; open the jaw so it leaves the view.
-LOOK_PITCH_RADIANS = (-1.1, 0.2, 1.4)
+# Pitch joints (shoulder_lift, elbow_flex, wrist_flex) of the look pose, and its
+# wrist_roll, which puts the camera above the gripper. Open the jaw so it leaves the view.
+# On arm 5B90101464 the camera looks about 25 degrees shallower than the arm model
+# says, so this pose tips the gripper well down to bring the near table into view.
+LOOK_PITCH_RADIANS = (-1.0, 0.52, 1.45)
 LOOK_ROLL_RADIANS = -math.pi / 2
-# The camera in that pose, from the arm model: height above the table, how far below
-# horizontal it looks, and how far in front of the pan axis it sits.
-CAMERA_HEIGHT = 0.34
-CAMERA_DEPRESSION_DEGREES = 53.6
-CAMERA_FORWARD = 0.11
 
 SCAN_HEADINGS_DEGREES = (0.0, 30.0, -30.0, 55.0, -55.0)
 CALIBRATION_STEP_DEGREES = 8.0
-CENTRED_PIXELS = 12.0
 SETTLE_SECONDS = 0.5
+# A table distance looks shorter up the image than across it, because the camera
+# looks at the table at a slant. Rough, and only scales how big a correction is.
+FORESHORTENING = 0.7
 
 
-def look_joints(heading_radians: float) -> list[float]:
-    return [-heading_radians, *LOOK_PITCH_RADIANS, LOOK_ROLL_RADIANS]
+def look_joints(heading_radians: float, pitch: tuple[float, float, float]) -> list[float]:
+    return [-heading_radians, *pitch, LOOK_ROLL_RADIANS]
 
 
 def clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
+def cut_off(found: Detection, size: tuple[int, int]) -> str | None:
+    """Which edge of the view the bin runs off, if any."""
+    left, top, right, bottom = found.box
+    if bottom >= size[1] - 3:
+        return "bottom"
+    if top <= 2:
+        return "top"
+    if left <= 2 or right >= size[0] - 3:
+        return "side"
+    return None
+
+
 class WristPerception(LocalPerception):
-    """Judges look-pose frames with SAM 3 and a self-calibrated camera model."""
+    """Judges look-pose frames with SAM 3, in the image, relative to the bin."""
+
+    # The view shifts a little each time the arm returns to the look pose, so a
+    # frame difference lights up everywhere. Only a newly detected ball counts.
+    use_frame_difference = False
 
     def __init__(
         self,
         detector: Detector,
         *,
         bin_prompt: str = "bowl",
-        ball_prompt: str = "tissue ball",
+        ball_prompt: str = "crumpled tissue",
         bin_width_m: float = 0.15,
         debug_directory: Path | None = None,
     ) -> None:
@@ -66,76 +81,25 @@ class WristPerception(LocalPerception):
             debug_directory=debug_directory,
         )
         self._bin_width = bin_width_m
-        # Focal length in pixels, and +1 if a left turn moves the scene right in the
-        # image (an unmirrored camera) or -1 if it moves it left.
-        self.focal_pixels: float | None = None
-        self.handedness = 1.0
+        # How far the scene moves across the image per degree the arm turns left.
+        # Positive for an unmirrored camera. Measured while centring on the bin.
+        self.pixels_per_degree: float | None = None
 
     def find_bin(self, frame: Image.Image) -> Detection | None:
         return self._bin(frame)
-
-    def calibrate(self, pixels_per_degree: float, row: float, size: tuple[int, int]) -> None:
-        """Fix the focal length from how far a table point moved for a known turn.
-
-        `row` is the image row of that point (the middle of the bin). A camera turning
-        about its own vertical moves a point at depression d by
-        focal * cos(d) / cos(d - tilt) pixels per radian. The arm turns about the pan
-        axis behind the camera, so a near point sweeps further across the view: by the
-        ratio of its distance from the pan axis to its distance from the camera.
-        """
-        self.handedness = 1.0 if pixels_per_degree > 0 else -1.0
-        tilt = math.radians(CAMERA_DEPRESSION_DEGREES)
-        per_radian = abs(pixels_per_degree) * 180 / math.pi
-        focal = per_radian / math.cos(tilt)
-        for _ in range(8):  # the depression depends on the focal length; iterate
-            depression = tilt + math.atan((row - size[1] / 2) / focal)
-            depression = clamp(depression, math.radians(10), math.radians(85))
-            reach = CAMERA_HEIGHT / math.tan(depression)
-            sweep = (reach + CAMERA_FORWARD) / reach
-            focal = per_radian * math.cos(depression - tilt) / (math.cos(depression) * sweep)
-        self.focal_pixels = focal
-
-    def ground(self, pixel: tuple[float, float], size: tuple[int, int]) -> tuple[float, float] | None:
-        """Where the ray through a pixel meets the table: (forward, left) in metres
-        from the pan axis, with forward along the heading the arm is looking at."""
-        if self.focal_pixels is None:
-            return None
-        tilt = math.radians(CAMERA_DEPRESSION_DEGREES)
-        right = (pixel[0] - size[0] / 2) / self.focal_pixels * self.handedness
-        down = (pixel[1] - size[1] / 2) / self.focal_pixels
-        # Ray in (forward, left, up): the optical axis, plus image-right and image-down.
-        forward = math.cos(tilt) - down * math.sin(tilt)
-        left = -right
-        up = -math.sin(tilt) - down * math.cos(tilt)
-        if up >= -1e-3:
-            return None  # at or above the horizon
-        scale = CAMERA_HEIGHT / -up
-        return CAMERA_FORWARD + forward * scale, left * scale
-
-    def bin_on_table(self, found: Detection, size: tuple[int, int]) -> tuple[float, float] | None:
-        """The bin's centre on the table. The lowest point of its outline is its near
-        edge, which sits on the table; the centre is half a bin width beyond it."""
-        hull = found.hull.reshape(-1, 2)
-        near = hull[hull[:, 1].argmax()]
-        edge = self.ground((float(near[0]), float(near[1])), size)
-        if edge is None:
-            return None
-        distance = math.hypot(*edge)
-        grow = (distance + self._bin_width / 2) / distance
-        return edge[0] * grow, edge[1] * grow
 
     async def locate_bin(self, image: bytes) -> BinEstimate:
         frame = decode(image)
         found = self._bin(frame)
         if found is None:
             return BinEstimate(visible=False, note=f"SAM 3 found no '{self._bin_prompt}'")
-        centre = self.bin_on_table(found, frame.size)
-        if centre is None:
-            return BinEstimate(visible=True, note="bin seen; camera not calibrated yet")
+        heading = 0.0
+        if self.pixels_per_degree:
+            # Right of centre is a negative (rightward) heading in an unmirrored view.
+            heading = -(found.hull_centre[0] - frame.width / 2) / self.pixels_per_degree
         return BinEstimate(
             visible=True,
-            heading_degrees=math.degrees(math.atan2(centre[1], centre[0])),
-            distance_m=math.hypot(*centre),
+            heading_degrees=heading,
             note=f"SAM 3 '{self._bin_prompt}' score {found.score:.2f}",
         )
 
@@ -145,7 +109,7 @@ class WristPerception(LocalPerception):
     async def judge_landing(self, before: bytes, after: bytes) -> Landing:
         frame_before, frame_after = decode(before), decode(after)
         bin_found = self._bin_in_either(frame_before, frame_after)
-        balls = self._detector.detect(frame_after, self._ball_prompt)
+        balls = self._balls(frame_after)
         if bin_found is None:
             note = f"SAM 3 found no '{self._bin_prompt}'"
             self._overlay("judge", frame_after, None, balls, None, [note])
@@ -162,35 +126,26 @@ class WristPerception(LocalPerception):
         if new_ball is None:
             self._overlay("judge", frame_after, bin_found, balls, None, [how])
             return Landing(verdict="unclear", note=how)
-        bin_point = self.bin_on_table(bin_found, frame_after.size)
-        bin_distance = math.hypot(*bin_point) if bin_point else None
         if bin_found.contains(new_ball):
             self._overlay("judge", frame_after, bin_found, balls, new_ball, ["in the bin", how])
             return Landing(
                 verdict="in",
                 range_error_cm=0.0,
                 lateral_error_cm=0.0,
-                bin_distance_m=bin_distance,
                 note=f"{how}; inside the bin outline",
             )
-        ball_point = self.ground(new_ball, frame_after.size)
-        if bin_point is None or ball_point is None:
-            # Uncalibrated: judge by where the ball sits in the image relative to the bin.
-            centre = bin_found.hull_centre
-            across = (centre[0] - new_ball[0]) * self.handedness
-            beyond = centre[1] - new_ball[1]
-            if abs(beyond) >= abs(across):
-                verdict = "long" if beyond > 0 else "short"
-            else:
-                verdict = "left" if across > 0 else "right"
-            self._overlay("judge", frame_after, bin_found, balls, new_ball, [verdict, how])
-            return Landing(verdict=verdict, note=f"{how}; judged in the image only")
-        ball_distance = math.hypot(*ball_point)
-        bearing_error = math.degrees(
-            math.atan2(ball_point[1], ball_point[0]) - math.atan2(bin_point[1], bin_point[0])
+        # Where the ball sits relative to the bin, in pixels: up the image is further
+        # from the arm, and the bin's known width sets the scale.
+        centre = bin_found.hull_centre
+        mirrored = self.pixels_per_degree is not None and self.pixels_per_degree < 0
+        across = (centre[0] - new_ball[0]) * (-1.0 if mirrored else 1.0)
+        beyond = centre[1] - new_ball[1]
+        pixels_per_metre = (bin_found.box[2] - bin_found.box[0]) / self._bin_width
+        lateral_error = across / pixels_per_metre
+        range_error = beyond / pixels_per_metre / FORESHORTENING
+        bearing_error = (
+            across / abs(self.pixels_per_degree) if self.pixels_per_degree else None
         )
-        range_error = ball_distance - bin_distance
-        lateral_error = bin_distance * math.sin(math.radians(bearing_error))
         if abs(range_error) >= abs(lateral_error):
             verdict = "short" if range_error < 0 else "long"
         else:
@@ -203,15 +158,14 @@ class WristPerception(LocalPerception):
             verdict=verdict,
             range_error_cm=range_error * 100,
             lateral_error_cm=lateral_error * 100,
-            landing_distance_m=ball_distance,
-            bin_distance_m=bin_distance,
-            note=f"{how}; landed {ball_distance:.2f} m out, bin at {bin_distance:.2f} m",
+            bearing_error_degrees=bearing_error,
+            note=f"{how}; measured in the image against the bin",
         )
 
     async def verify_in_bin(self, image: bytes) -> Verification:
         frame = decode(image)
-        bin_found = self._bin(frame)
-        balls = self._detector.detect(frame, self._ball_prompt)
+        bin_found = self._last_bin or self._bin(frame)
+        balls = self._balls(frame)
         if bin_found is None:
             note = f"SAM 3 found no '{self._bin_prompt}'"
             self._overlay("verify", frame, None, balls, None, [note])
@@ -226,7 +180,7 @@ class WristPerception(LocalPerception):
 async def look(context: "ThrowContext", heading_degrees: float) -> None:
     """Hold the look pose at a heading and let the view settle."""
     moved = await context.moving_arm.move_to_joints(
-        look_joints(math.radians(heading_degrees)), max_joint_speed=1.0
+        look_joints(math.radians(heading_degrees), context.look_pitch), max_joint_speed=1.0
     )
     if not moved.completed:
         raise SkillFault(f"Look pose did not complete: {moved.outcome} {moved.detail}")
@@ -234,7 +188,7 @@ async def look(context: "ThrowContext", heading_degrees: float) -> None:
 
 
 async def locate_with_wrist(context: "ThrowContext") -> SkillResult:
-    """Turn until the bin is centred in the wrist camera, calibrating on the way."""
+    """Turn until the bin is centred in the wrist camera, measuring the view's scale."""
     vision = context.perception
     assert isinstance(vision, WristPerception)
     limit = context.settings.max_heading_degrees
@@ -260,7 +214,7 @@ async def locate_with_wrist(context: "ThrowContext") -> SkillResult:
     if found is None or frame is None:
         return SkillResult("not_found", f"no '{vision._bin_prompt}' in any look direction")
 
-    if vision.focal_pixels is None:
+    if vision.pixels_per_degree is None:
         for step in (CALIBRATION_STEP_DEGREES, -CALIBRATION_STEP_DEGREES):
             if abs(heading + step) > limit:
                 continue
@@ -268,42 +222,41 @@ async def locate_with_wrist(context: "ThrowContext") -> SkillResult:
             if stepped is None:
                 continue
             shift = stepped.hull_centre[0] - found.hull_centre[0]
-            if abs(shift) < 4.0:
+            if abs(shift) < 0.01 * frame.width:
                 continue
-            row = (stepped.hull_centre[1] + found.hull_centre[1]) / 2
-            vision.calibrate(shift / step, row, stepped_frame.size)
+            vision.pixels_per_degree = shift / step
             heading, frame, found = heading + step, stepped_frame, stepped
             break
         else:
             return SkillResult("not_found", "the bin did not move in view when the arm turned")
 
+    centred = 0.02 * frame.width
     for _ in range(4):
-        centre = vision.bin_on_table(found, frame.size)
-        if centre is None:
-            return SkillResult("not_found", "the bin is above the camera's horizon")
-        bearing = math.degrees(math.atan2(centre[1], centre[0]))
-        offset = frame.width / 2 - found.hull_centre[0]
-        if abs(offset) <= CENTRED_PIXELS or abs(bearing) < 1.0:
+        offset = found.hull_centre[0] - frame.width / 2
+        if abs(offset) <= centred:
             break
-        heading = clamp(heading + clamp(bearing, -25.0, 25.0), -limit, limit)
+        # A left turn of one degree moves the scene right by pixels_per_degree, so
+        # a bin sitting right of centre needs a right (negative) turn.
+        turn = clamp(-offset / vision.pixels_per_degree, -25.0, 25.0)
+        heading = clamp(heading + turn, -limit, limit)
         frame, found = await view(heading)
         if found is None:
             return SkillResult("not_found", "lost the bin while centring on it")
 
-    centre = vision.bin_on_table(found, frame.size)
-    assert centre is not None
-    distance = math.hypot(*centre)
-    settings = context.settings
-    context.heading_degrees = clamp(
-        heading + math.degrees(math.atan2(centre[1], centre[0])), -limit, limit
-    )
-    context.speed = clamp(
-        distance / settings.metres_per_speed, settings.min_speed, settings.max_speed
-    )
+    edge = cut_off(found, frame.size)
+    if edge is not None:
+        advice = {
+            "bottom": "move the bin further from the arm, or tilt the look pose down",
+            "top": "move the bin closer to the arm, or tilt the look pose up",
+            "side": "the bin is too far to one side",
+        }[edge]
+        return SkillResult("not_found", f"the bin runs off the {edge} of the view: {advice}")
+    context.heading_degrees = heading
     return SkillResult(
         "found",
-        f"bin about {distance:.2f} m away at {context.heading_degrees:+.0f} deg "
-        f"(focal length {vision.focal_pixels:.0f} px, "
-        f"{'unmirrored' if vision.handedness > 0 else 'mirrored'} view)",
-        {"distance_m": distance, "aim": context.aim()},
+        f"bin centred at {heading:+.0f} deg "
+        f"({abs(vision.pixels_per_degree):.1f} px per degree, "
+        f"{'unmirrored' if vision.pixels_per_degree > 0 else 'mirrored'} view); "
+        f"first throw at {context.speed:.2f} rad/s",
+        {"aim": context.aim(), "bin_box": [round(v) for v in found.box]},
     )
