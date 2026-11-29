@@ -90,28 +90,59 @@ async def camera(server: str | None = None, prompt: str = "wooden block") -> Non
           f"{len(points)} point(s) recorded.")
 
 
+BASE = Path("calibration-before-touch.json")
+
+
+def similarity(raw: np.ndarray, table: np.ndarray) -> np.ndarray:
+    """3x3 matrix (scale, turn, shift) taking raw table points to measured ones."""
+    zr = raw[:, 0] + 1j * raw[:, 1]
+    zt = table[:, 0] + 1j * table[:, 1]
+    (a, b), *_ = np.linalg.lstsq(np.column_stack([zr, np.ones(len(zr))]), zt, rcond=None)
+    return np.array([[a.real, -a.imag, b.real], [a.imag, a.real, b.imag], [0, 0, 1]])
+
+
 def fit() -> None:
+    """With an A4 calibration (BASE) present: keep its perspective and fit only a
+    scale/turn/shift on top, which needs few points and extrapolates calmly. Without
+    one: a full homography from the points, which needs 6+ well-spread points."""
     from gap.vision import TableCalibration
 
     points = [p for p in load() if p.get("pixel") is not None]
-    if len(points) < 4:
-        print(f"Need at least 4 complete points; have {len(points)}.")
+    if len(points) < 3:
+        print(f"Need at least 3 complete points; have {len(points)}.")
         return
     size = tuple(points[0]["image_size"])
     pixels = np.float64([p["pixel"] for p in points])
     table = np.float64([p["actual"] for p in points])
-    homography, _ = cv2.findHomography(pixels, table, 0)  # least squares over all points
-    calibration = TableCalibration(homography, size)  # type: ignore[arg-type]
+    if BASE.is_file():
+        base = TableCalibration.load(BASE)
+        raw = np.array([base.to_table(tuple(px), size) for px in pixels])
+
+        def make(keep: np.ndarray) -> np.ndarray:
+            return similarity(raw[keep], table[keep]) @ base.homography
+
+        method = "A4 calibration + touch-point scale/turn/shift"
+    elif len(points) >= 4:
+
+        def make(keep: np.ndarray) -> np.ndarray:
+            return cv2.findHomography(pixels[keep], table[keep], 0)[0]
+
+        method = "touch points, full homography"
+    else:
+        print("Without an A4 calibration a full fit needs at least 4 points.")
+        return
+    everything = np.ones(len(points), bool)
+    calibration = TableCalibration(make(everything), size)  # type: ignore[arg-type]
     errors = [math.dist(calibration.to_table(tuple(px), size), t) for px, t in zip(pixels, table)]
     loo = []
-    if len(points) >= 6:
+    if len(points) >= 4:
         for i in range(len(points)):
             keep = np.arange(len(points)) != i
-            h, _ = cv2.findHomography(pixels[keep], table[keep], 0)
-            loo.append(math.dist(TableCalibration(h, size).to_table(tuple(pixels[i]), size), table[i]))  # type: ignore[arg-type]
+            loo.append(math.dist(TableCalibration(make(keep), size).to_table(tuple(pixels[i]), size), table[i]))  # type: ignore[arg-type]
+    print(f"Method: {method}.")
     if CALIBRATION.is_file():
         shutil.copy(CALIBRATION, CALIBRATION.with_name(f"calibration-{time.strftime('%H%M%S')}.json"))
-    calibration.save(CALIBRATION, method="touch points", points=points, fit_error_m=errors, loo_error_m=loo)
+    calibration.save(CALIBRATION, method=method, points=points, fit_error_m=errors, loo_error_m=loo)
     for p, e, l in zip(points, errors, loo or [None] * len(points)):
         a = p["actual"]
         extra = f", predicted without it: {l * 100:.1f} cm" if l is not None else ""
