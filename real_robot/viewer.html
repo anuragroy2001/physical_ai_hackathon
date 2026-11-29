@@ -1,0 +1,930 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arm viewer</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11, 11, 11, 0.10);
+    --measured: #257de0; --commanded: #f47230;
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10);
+      --measured: #338ced; --commanded: #e76624;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  h1, h2 { margin: 0; font-weight: 600; }
+  h1 { font-size: 16px; }
+  h2 { font-size: 14px; }
+  .muted { color: var(--ink-2); font-weight: 400; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+    padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+  }
+  header .title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-right: auto; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px;
+    border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+    font-size: 13px; white-space: nowrap;
+  }
+  .pill .icon { color: var(--ink-2); font-size: 11px; }
+  .pill[data-tone="good"] .icon { color: var(--good); }
+  .pill[data-tone="warning"] .icon { color: var(--warning); }
+  .pill[data-tone="critical"] .icon { color: var(--critical); }
+
+  main { display: grid; gap: 16px; padding: 16px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 1000px) {
+    main { grid-template-columns: minmax(0, 11fr) minmax(0, 10fr); }
+    #arms { grid-column: 1 / -1; }
+  }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; min-width: 0; }
+  .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .card-head .grow { margin-right: auto; }
+  .hint { color: var(--ink-2); font-size: 12px; margin: 8px 0 0; }
+
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+  button {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 7px; padding: 3px 10px; cursor: pointer;
+  }
+  .seg button { border: 0; border-radius: 0; border-left: 1px solid var(--border); }
+  .seg button:first-child { border-left: 0; }
+  button:hover { background: var(--page); }
+  button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+  button:focus-visible { outline: 2px solid var(--measured); outline-offset: 1px; }
+
+  .scene-wrap { position: relative; }
+  #scene { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 64vh; touch-action: none; cursor: grab; }
+  #scene:active { cursor: grabbing; }
+  .overlay {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    padding: 16px; color: var(--ink-2); pointer-events: none;
+  }
+
+  #camera-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .camera { margin: 0; min-width: 0; }
+  .camera.wide { grid-column: 1 / -1; }
+  .camera .frame { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
+  .camera canvas { display: block; width: 100%; max-height: 70vh; aspect-ratio: 4 / 3; object-fit: contain; }
+  .camera .overlay { color: #9c9c9c; }
+  .camera figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 13px; }
+  .camera figcaption strong { margin-right: auto; }
+  .camera figcaption .stats { order: 1; flex-basis: 100%; color: var(--ink-2); font-size: 12px; }
+  .empty { color: var(--ink-2); margin: 0; }
+
+  #arms { display: grid; gap: 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  .legend { display: inline-flex; gap: 14px; margin-right: auto; color: var(--ink-2); font-size: 13px; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  .swatch.measured { background: var(--measured); }
+  .swatch.commanded { background: var(--commanded); }
+
+  .alert { display: flex; gap: 8px; margin-bottom: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; }
+  .alert .icon { color: var(--critical); }
+  .tiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin-bottom: 12px; }
+  .tile { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .tile .label { color: var(--ink-2); font-size: 12px; }
+  .tile .value { font-size: 22px; font-weight: 600; line-height: 1.25; }
+  .tile .unit { color: var(--ink-2); font-size: 13px; font-weight: 400; margin-left: 3px; }
+  .meter { height: 6px; margin-top: 4px; border-radius: 3px; background: var(--grid); overflow: hidden; }
+  .meter div { height: 100%; width: 0; border-radius: 3px; background: var(--measured); }
+
+  .joints { display: grid; grid-template-columns: 124px 150px 110px 150px minmax(0, 1fr); align-items: center; }
+  .joints > div { padding: 3px 12px 3px 0; border-top: 1px solid var(--grid); min-height: 52px; display: flex; flex-direction: column; justify-content: center; }
+  .joints > .head { min-height: 0; border-top: 0; color: var(--ink-2); font-size: 12px; padding-bottom: 6px; }
+  .joints > .trace { padding-right: 0; }
+  .joints .sub { color: var(--ink-2); font-size: 12px; }
+  .joints canvas { display: block; width: 100%; height: 44px; cursor: crosshair; }
+  @media (max-width: 760px) {
+    /* Each joint stacks: its name, then the three readings with their labels, then the trace. */
+    .joints { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .joints > div { min-height: 0; padding-top: 6px; border-top: 0; }
+    .joints > .name { grid-column: 1 / -1; border-top: 1px solid var(--grid); font-weight: 600; padding-bottom: 0; }
+    .joints > .trace { grid-column: 1 / -1; padding-top: 0; }
+    .joints > .head { display: none; }
+    .joints > [data-label]::before { content: attr(data-label); color: var(--ink-2); font-size: 11px; }
+  }
+
+  #tooltip {
+    position: fixed; z-index: 10; pointer-events: none; padding: 6px 10px; font-size: 12px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  }
+  #tooltip .when { color: var(--ink-2); margin-bottom: 2px; }
+  #tooltip .line { display: flex; align-items: center; }
+  #tooltip .line .name { margin-right: 14px; }
+  #tooltip .line .val { margin-left: auto; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>Arm viewer</h1>
+    <span class="muted" id="robot"></span>
+    <span class="muted" id="station"></span>
+  </div>
+  <div class="pills">
+    <span class="pill" id="lease"><span class="icon">○</span><span class="text">Control: unknown</span></span>
+    <span class="pill" id="connection"><span class="icon">○</span><span class="text">Connecting</span></span>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <div class="card-head">
+      <h2 class="grow">Arm pose</h2>
+      <div class="seg" id="views">
+        <button data-view="3d" aria-pressed="true">3D</button>
+        <button data-view="side" aria-pressed="false">Side</button>
+        <button data-view="top" aria-pressed="false">Top</button>
+        <button data-view="front" aria-pressed="false">Front</button>
+      </div>
+    </div>
+    <div class="scene-wrap">
+      <canvas id="scene"></canvas>
+      <div class="overlay" id="scene-overlay">Waiting for the station…</div>
+    </div>
+    <p class="hint">Drag to orbit, scroll to zoom, double-click to reset. Grid squares are 10 cm; the blue trail is the tool's last 3 seconds.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2 class="grow">Cameras</h2></div>
+    <div id="camera-grid"></div>
+    <p class="empty" id="camera-empty">Waiting for the station's camera list…</p>
+  </section>
+
+  <div id="arms">
+    <div class="toolbar">
+      <span class="legend">
+        <span><span class="swatch measured"></span>Measured</span>
+        <span><span class="swatch commanded"></span>Commanded</span>
+      </span>
+      <div class="seg" id="windows">
+        <button data-seconds="5" aria-pressed="false">5 s</button>
+        <button data-seconds="15" aria-pressed="true">15 s</button>
+        <button data-seconds="60" aria-pressed="false">60 s</button>
+      </div>
+      <button id="pause" aria-pressed="false">Pause traces</button>
+    </div>
+  </div>
+</main>
+
+<div id="tooltip" hidden></div>
+
+<script>
+'use strict';
+
+const STATE_POLL_MS = 33;     // about 30 Hz
+const CAMERA_POLL_MS = 33;    // upper bound; the camera's own rate limits new frames
+const RETRY_MS = 1000;
+const HISTORY_MS = 60000;
+const TRAIL_MS = 3000;
+const GAP_MS = 500;           // a longer hole in the samples breaks the line
+const MIN_SPAN_RAD = 0.2;     // keeps sensor noise from filling a trace's height
+const GUTTER = 50;            // left of each trace, for its range labels
+
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+const DEG = 180 / Math.PI;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function fmt(value, digits) {
+  if (value == null || !Number.isFinite(value)) return '–';
+  const text = value.toFixed(digits);
+  return Number(text) === 0 ? text.replace('-', '') : text.replace('-', '−');
+}
+
+function recall(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function remember(key, value) {
+  try { localStorage.setItem(key, String(value)); } catch { /* storage refused: not remembered */ }
+}
+
+function setPill(pill, tone, icon, text) {
+  pill.dataset.tone = tone;
+  pill.querySelector('.icon').textContent = icon;
+  pill.querySelector('.text').textContent = text;
+}
+
+// Canvas drawing reads the page's colour tokens, so it follows light and dark mode.
+const C = {};
+function readColors() {
+  const style = getComputedStyle(document.documentElement);
+  for (const name of ['surface', 'ink', 'ink-2', 'grid', 'axis', 'measured', 'commanded']) {
+    C[name] = style.getPropertyValue('--' + name).trim();
+  }
+  dirty = true;
+}
+
+function fitCanvas(canvas) {
+  const ratio = window.devicePixelRatio || 1;
+  const width = Math.round(canvas.clientWidth * ratio);
+  const height = Math.round(canvas.clientHeight * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const context = canvas.getContext('2d');
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  return [context, canvas.clientWidth, canvas.clientHeight];
+}
+
+let dirty = true;
+let paused = false;
+let windowMs = 15000;
+let jawAxis = [1, 0, 0];
+let hover = null;             // {arm, row, x}: pointer over a trace
+const arms = new Map();       // arm name -> its card, history and latest state
+
+// ---------------------------------------------------------------- station state
+
+const samplesSeen = [];
+
+async function pollState() {
+  for (;;) {
+    const started = performance.now();
+    let ok = false;
+    try {
+      const response = await fetch('/api/state', { cache: 'no-store' });
+      const text = await response.text();
+      let body = null;
+      try { body = JSON.parse(text); } catch { /* not JSON: reported below */ }
+      if (!response.ok || !body) {
+        throw new Error((body && body.error) || `Station returned HTTP ${response.status}`);
+      }
+      onState(body);
+      ok = true;
+    } catch (error) {
+      // fetch rejects with a TypeError only when viewer.py itself is not answering.
+      onOffline(error instanceof TypeError ? 'viewer.py is not running' : error.message);
+    }
+    await sleep(ok ? Math.max(0, STATE_POLL_MS - (performance.now() - started)) : RETRY_MS);
+  }
+}
+
+function onOffline(reason) {
+  setPill($('connection'), 'critical', '✕', 'Station offline');
+  $('connection').title = reason;
+  $('scene-overlay').hidden = false;
+  $('scene-overlay').textContent = `Station offline: ${reason}. Retrying every second.`;
+}
+
+function onState(state) {
+  $('robot').textContent = state.robot || '';
+  jawAxis = state.jaw_closing_axis === 'y' ? [0, 1, 0] : state.jaw_closing_axis === 'z' ? [0, 0, 1] : [1, 0, 0];
+  const lease = state.lease;
+  if (lease) setPill($('lease'), 'neutral', '●', `Control: ${lease.label || lease.holder}`);
+  else setPill($('lease'), 'neutral', '○', 'Control: free');
+
+  const jointNames = state.joint_names || [];
+  const present = new Set();
+  let fresh = false;
+  for (const armState of state.arms || []) {
+    present.add(armState.arm);
+    fresh = updateArm(armState, jointNames) || fresh;
+  }
+  for (const [name, arm] of arms) {
+    if (!present.has(name)) { arm.card.remove(); arms.delete(name); }
+  }
+
+  const now = performance.now();
+  if (fresh) samplesSeen.push(now);
+  while (samplesSeen.length && now - samplesSeen[0] > 1000) samplesSeen.shift();
+  setPill($('connection'), 'good', '●', samplesSeen.length ? `Live · ${samplesSeen.length} Hz` : 'Station live');
+  $('connection').title = '';
+  const posed = (state.arms || []).some((armState) => armState.tool && armState.tool.model_points);
+  $('scene-overlay').hidden = posed;
+  $('scene-overlay').textContent = 'The station is up, but no arm has reported a pose yet.';
+  dirty = true;
+}
+
+const MODES = {
+  disabled: ['neutral', '○', 'Torque off'],
+  holding: ['good', '●', 'Holding'],
+  moving: ['neutral', '▶', 'Moving'],
+  faulted: ['critical', '✕', 'Faulted'],
+  disconnected: ['critical', '✕', 'Disconnected'],
+  reconnected: ['warning', '!', 'Reconnected'],
+};
+
+function updateArm(state, jointNames) {
+  let arm = arms.get(state.arm);
+  if (!arm || arm.jointNames.join() !== jointNames.join()) {
+    if (arm) arm.card.remove();
+    arm = buildArm(state.arm, jointNames);
+    arms.set(state.arm, arm);
+  }
+  arm.latest = state;
+
+  const time = Number(state.sampled_unix_nano) / 1e6;  // ms; float precision is ample here
+  const fresh = Number.isFinite(time) && time !== arm.lastTime;
+  if (fresh) {
+    if (time < arm.lastTime) { arm.history.length = 0; arm.trail.length = 0; }  // station restarted
+    arm.lastTime = time;
+    const position = state.tool && state.tool.position;
+    if (position) {
+      arm.trail.push({ t: time, p: position });
+      while (time - arm.trail[0].t > TRAIL_MS) arm.trail.shift();
+    }
+    // An arm that has not reported yet sends an empty joint list.
+    if (!paused && state.measured_joints && state.measured_joints.length) {
+      arm.history.push({
+        t: time,
+        q: state.measured_joints,
+        qc: state.commanded_joints || null,
+        v: state.measured_joint_velocities || null,
+        g: state.gripper_opening,
+      });
+      while (time - arm.history[0].t > HISTORY_MS) arm.history.shift();
+    }
+  }
+
+  const [tone, icon, label] = MODES[state.mode] || ['neutral', '○', state.mode || 'Unknown'];
+  setPill(arm.mode, tone, icon, label);
+
+  const active = state.active_command, last = state.last_command;
+  if (active) {
+    arm.command.textContent = `Running: ${active.label}`;
+  } else if (last) {
+    const done = last.phase && last.phase.completion;
+    arm.command.textContent = `Last: ${last.label}` + (done ? ` · ${done.outcome}` + (done.detail ? ` · ${done.detail}` : '') : '');
+  } else {
+    arm.command.textContent = 'No commands yet';
+  }
+
+  const problems = [state.fault, state.active_trip, state.recovery_issue, ...(state.interlocks || [])]
+    .filter((item) => item != null && item !== '')
+    .map((item) => (typeof item === 'string' ? item : JSON.stringify(item)));
+  arm.alert.hidden = problems.length === 0;
+  arm.alertText.textContent = problems.join(' · ');
+
+  const tool = state.tool;
+  for (let axis = 0; axis < 3; axis++) {
+    arm.tiles.position[axis].textContent = tool ? fmt(tool.position[axis] * 100, 1) : '–';
+  }
+  const tilt = tool && tool.orientation ? tool.orientation.radians_from_down : null;
+  arm.tiles.tilt.textContent = tilt == null ? '–' : fmt(tilt * DEG, 0);
+  const opening = state.gripper_opening;
+  arm.tiles.gripper.textContent = opening == null ? '–' : fmt(clamp(opening, 0, 1) * 100, 0);
+  arm.tiles.gripperBar.style.width = `${clamp(opening || 0, 0, 1) * 100}%`;
+
+  for (const row of arm.rows) row.readout(state);
+  return fresh;
+}
+
+// ---------------------------------------------------------------- arm card
+
+function tile(parent, label, unit) {
+  const box = el('div', 'tile');
+  box.append(el('div', 'label', label));
+  const line = el('div', 'value num');
+  const value = el('span', null, '–');
+  line.append(value, el('span', 'unit', unit));
+  box.append(line);
+  parent.append(box);
+  return [value, box];
+}
+
+function buildArm(name, jointNames) {
+  const card = el('section', 'card');
+  const head = el('div', 'card-head');
+  const title = el('h2', null, 'Arm ');
+  title.append(el('span', 'muted', name));
+  const mode = el('span', 'pill');
+  mode.append(el('span', 'icon'), el('span', 'text'));
+  const command = el('span', 'muted');
+  head.append(title, mode, command);
+
+  const alert = el('div', 'alert');
+  alert.hidden = true;
+  const alertText = el('span');
+  alert.append(el('span', 'icon', '✕'), alertText);
+
+  const tiles = el('div', 'tiles');
+  const position = [
+    tile(tiles, 'Tool X, forward', 'cm')[0],
+    tile(tiles, 'Tool Y, left', 'cm')[0],
+    tile(tiles, 'Tool Z, up', 'cm')[0],
+  ];
+  const tilt = tile(tiles, 'Tilt from straight down', '°')[0];
+  const [gripper, gripperBox] = tile(tiles, 'Gripper opening', '%');
+  const meter = el('div', 'meter');
+  const gripperBar = el('div');
+  meter.append(gripperBar);
+  gripperBox.append(meter);
+
+  const table = el('div', 'joints');
+  for (const heading of ['Joint', 'Measured', 'Commanded', 'Velocity', 'Trace']) {
+    table.append(el('div', 'head', heading));
+  }
+
+  const arm = {
+    name, jointNames, card, mode, command, alert, alertText,
+    tiles: { position, tilt, gripper, gripperBar },
+    rows: [], history: [], trail: [], latest: null, lastTime: -Infinity,
+  };
+
+  jointNames.forEach((jointName, index) => {
+    const row = addRow(arm, table, jointName, {
+      unit: ' rad',
+      digits: 3,
+      measured: (sample) => (sample.q ? sample.q[index] : null),
+      commanded: (sample) => (sample.qc ? sample.qc[index] : null),
+      speed: (sample) => (sample.v ? sample.v[index] : null),
+    });
+    row.readout = (state) => {
+      const q = state.measured_joints ? state.measured_joints[index] : null;
+      const qc = state.commanded_joints ? state.commanded_joints[index] : null;
+      const v = state.measured_joint_velocities ? state.measured_joint_velocities[index] : null;
+      row.cells.measured.textContent = `${fmt(q, 3)} rad`;
+      row.cells.measuredSub.textContent = q == null ? '' : `${fmt(q * DEG, 1)}°`;
+      row.cells.commanded.textContent = qc == null ? '–' : `${fmt(qc, 3)} rad`;
+      row.cells.speed.textContent = `${fmt(v, 2)} rad/s`;
+    };
+  });
+  const gripperRow = addRow(arm, table, 'gripper', {
+    unit: ' %',
+    digits: 0,
+    scale: 100,
+    range: [-0.1, 1.1],
+    measured: (sample) => sample.g,
+    commanded: () => null,
+    speed: () => null,
+  });
+  gripperRow.readout = (state) => {
+    const opening = state.gripper_opening;
+    gripperRow.cells.measured.textContent = opening == null ? '–' : `${fmt(opening * 100, 0)} %`;
+    gripperRow.cells.measuredSub.textContent = opening == null ? '' : 'open';
+    gripperRow.cells.commanded.textContent = '–';
+    gripperRow.cells.speed.textContent = '–';
+  };
+
+  card.append(head, alert, tiles, table);
+  $('arms').append(card);
+  return arm;
+}
+
+function addRow(arm, table, name, series) {
+  const cell = (label) => {
+    const node = table.appendChild(el('div', 'num'));
+    if (label) node.dataset.label = label;  // shown on narrow screens, where the header row is hidden
+    return node;
+  };
+  table.appendChild(el('div', 'name', name));
+  const measuredCell = cell('Measured');
+  const measured = el('span');
+  const measuredSub = el('span', 'sub');
+  measuredCell.append(measured, measuredSub);
+  const commanded = cell('Commanded');
+  const speedCell = cell('Velocity');
+  const speed = el('span');
+  const peak = el('span', 'sub');
+  speedCell.append(speed, peak);
+  const traceCell = table.appendChild(el('div', 'trace'));
+  const canvas = el('canvas');
+  traceCell.append(canvas);
+
+  const row = { name, series, canvas, cells: { measured, measuredSub, commanded, speed, peak }, readout: () => {} };
+  canvas.addEventListener('pointermove', (event) => {
+    hover = { arm, row, x: event.clientX - canvas.getBoundingClientRect().left, clientX: event.clientX, clientY: event.clientY };
+    dirty = true;
+  });
+  canvas.addEventListener('pointerleave', () => {
+    hover = null;
+    $('tooltip').hidden = true;
+    dirty = true;
+  });
+  arm.rows.push(row);
+  return row;
+}
+
+// ---------------------------------------------------------------- traces
+
+function firstIndexAtOrAfter(history, time) {
+  let low = 0, high = history.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (history[middle].t < time) low = middle + 1; else high = middle;
+  }
+  return low;
+}
+
+function drawTraces(arm) {
+  const history = arm.history;
+  const end = history.length ? history[history.length - 1].t : 0;
+  const start = end - windowMs;
+  const first = firstIndexAtOrAfter(history, start);
+  for (const row of arm.rows) drawTrace(arm, row, first, start, end);
+}
+
+function drawTrace(arm, row, first, start, end) {
+  const [ctx, width, height] = fitCanvas(row.canvas);
+  ctx.clearRect(0, 0, width, height);
+  const history = arm.history, series = row.series, scale = series.scale || 1;
+  const left = GUTTER, right = width - 8, top = 7, bottom = height - 7;
+
+  let low = Infinity, high = -Infinity, peak = 0, hasSpeed = false;
+  for (let i = first; i < history.length; i++) {
+    for (const value of [series.measured(history[i]), series.commanded(history[i])]) {
+      if (value != null) { low = Math.min(low, value); high = Math.max(high, value); }
+    }
+    const speed = series.speed(history[i]);
+    if (speed != null) { peak = Math.max(peak, Math.abs(speed)); hasSpeed = true; }
+  }
+  row.cells.peak.textContent = hasSpeed ? `peak ${fmt(peak, 2)} in ${windowMs / 1000} s` : '';
+  if (series.range) {
+    [low, high] = series.range;
+  } else if (low > high) {
+    low = -MIN_SPAN_RAD / 2; high = MIN_SPAN_RAD / 2;
+  } else {
+    const middle = (low + high) / 2, half = Math.max(high - low, MIN_SPAN_RAD) * 0.55;
+    low = middle - half; high = middle + half;
+  }
+  const X = (time) => left + ((time - start) / windowMs) * (right - left);
+  const Y = (value) => bottom - ((value - low) / (high - low)) * (bottom - top);
+
+  if (low < 0 && high > 0) {  // zero line
+    ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(left, Math.round(Y(0)) + 0.5); ctx.lineTo(right, Math.round(Y(0)) + 0.5); ctx.stroke();
+  }
+  ctx.fillStyle = C['ink-2']; ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'right';
+  const shownHigh = series.range ? 1 : high, shownLow = series.range ? 0 : low;
+  ctx.textBaseline = 'top'; ctx.fillText(fmt(shownHigh * scale, series.range ? 0 : 2), left - 8, Y(shownHigh) - 4);
+  ctx.textBaseline = 'bottom'; ctx.fillText(fmt(shownLow * scale, series.range ? 0 : 2), left - 8, Y(shownLow) + 5);
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(left, 0, right - left + 6, height); ctx.clip();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const stroke = (pick, color, lineWidth) => {
+    ctx.strokeStyle = color; ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    let previous = null;
+    for (let i = Math.max(0, first - 1); i < history.length; i++) {
+      const sample = history[i], value = pick(sample);
+      if (value == null) { previous = null; continue; }
+      if (previous != null && sample.t - previous <= GAP_MS) ctx.lineTo(X(sample.t), Y(value));
+      else ctx.moveTo(X(sample.t), Y(value));
+      previous = sample.t;
+    }
+    ctx.stroke();
+  };
+  stroke(series.commanded, C.commanded, 1.5);
+  stroke(series.measured, C.measured, 2);
+
+  const dot = (time, value, color) => {
+    ctx.beginPath(); ctx.arc(X(time), Y(value), 4.5, 0, 2 * Math.PI); ctx.fillStyle = C.surface; ctx.fill();
+    ctx.beginPath(); ctx.arc(X(time), Y(value), 3, 0, 2 * Math.PI); ctx.fillStyle = color; ctx.fill();
+  };
+  const latest = history[history.length - 1];
+  if (latest && series.measured(latest) != null) dot(latest.t, series.measured(latest), C.measured);
+
+  if (hover && hover.arm === arm && history.length) {
+    const x = clamp(hover.x, left, right);
+    ctx.strokeStyle = C.axis; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, height); ctx.stroke();
+    if (hover.row === row) {
+      const time = start + ((x - left) / (right - left)) * windowMs;
+      let index = Math.min(firstIndexAtOrAfter(history, time), history.length - 1);
+      if (index > 0 && time - history[index - 1].t < history[index].t - time) index--;
+      const sample = history[index];
+      const measured = series.measured(sample), commanded = series.commanded(sample);
+      if (commanded != null) dot(sample.t, commanded, C.commanded);
+      if (measured != null) dot(sample.t, measured, C.measured);
+      showTooltip(row, (end - sample.t) / 1000, measured, commanded);
+    }
+  }
+  ctx.restore();
+}
+
+function showTooltip(row, secondsAgo, measured, commanded) {
+  const tooltip = $('tooltip'), series = row.series, scale = series.scale || 1;
+  tooltip.replaceChildren(el('div', 'when', `${row.name} · ${fmt(secondsAgo, 1)} s ago`));
+  for (const [kind, label, value] of [['measured', 'Measured', measured], ['commanded', 'Commanded', commanded]]) {
+    if (value == null) continue;
+    const line = el('div', 'line num');
+    line.append(el('span', `swatch ${kind}`), el('span', 'name', label), el('span', 'val', fmt(value * scale, series.digits) + series.unit));
+    tooltip.append(line);
+  }
+  tooltip.hidden = false;
+  const box = tooltip.getBoundingClientRect();
+  tooltip.style.left = `${clamp(hover.clientX + 14, 4, window.innerWidth - box.width - 4)}px`;
+  tooltip.style.top = `${Math.max(4, hover.clientY - box.height - 12)}px`;
+}
+
+// ---------------------------------------------------------------- 3D pose
+
+// World frame: +X forward from the base, +Y to the robot's left, +Z up; the table is Z = 0.
+const VIEWS = {
+  '3d': { azimuth: -60 / DEG, elevation: 24 / DEG },
+  side: { azimuth: -90 / DEG, elevation: 0 },
+  top: { azimuth: -90 / DEG, elevation: 90 / DEG },
+  front: { azimuth: 0, elevation: 0 },
+};
+const LOOK_AT = [0.15, 0, 0.12];
+const view = { ...VIEWS['3d'], zoom: 1 };
+
+// Rotate a vector by a unit quaternion given as [x, y, z, w], the station's order.
+function rotate(q, v) {
+  const [x, y, z, w] = q;
+  const cx = y * v[2] - z * v[1], cy = z * v[0] - x * v[2], cz = x * v[1] - y * v[0];
+  const dx = y * cz - z * cy, dy = z * cx - x * cz, dz = x * cy - y * cx;
+  return [v[0] + 2 * (w * cx + dx), v[1] + 2 * (w * cy + dy), v[2] + 2 * (w * cz + dz)];
+}
+
+function drawScene() {
+  const scene = $('scene');
+  const [ctx, width, height] = fitCanvas(scene);
+  ctx.clearRect(0, 0, width, height);
+  const scale = (view.zoom * Math.min(width, height)) / 0.7;  // pixels per metre
+  const ca = Math.cos(view.azimuth), sa = Math.sin(view.azimuth);
+  const ce = Math.cos(view.elevation), se = Math.sin(view.elevation);
+  const rightward = [-sa, ca, 0], upward = [-se * ca, -se * sa, ce], toward = [ce * ca, ce * sa, se];
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // Orthographic: screen x, screen y, and depth (larger is nearer the viewer).
+  const project = (p) => {
+    const d = [p[0] - LOOK_AT[0], p[1] - LOOK_AT[1], p[2] - LOOK_AT[2]];
+    return [width / 2 + scale * dot3(d, rightward), height / 2 - scale * dot3(d, upward), dot3(d, toward)];
+  };
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const segment = (a, b, color, lineWidth, alpha = 1) => {
+    const pa = project(a), pb = project(b);
+    ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = lineWidth;
+    ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+    ctx.globalAlpha = 1;
+  };
+
+  // Table grid, 10 cm squares.
+  for (let i = 0; i <= 7; i++) segment([-0.2 + 0.1 * i, -0.3, 0], [-0.2 + 0.1 * i, 0.3, 0], C.grid, 1);
+  for (let j = 0; j <= 6; j++) segment([-0.2, -0.3 + 0.1 * j, 0], [0.5, -0.3 + 0.1 * j, 0], C.grid, 1);
+  // World axes from the origin, named by letter.
+  ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const [tip, label, labelAt] of [
+    [[0.1, 0, 0], 'X', [0.125, 0, 0]], [[0, 0.1, 0], 'Y', [0, 0.125, 0]], [[0, 0, 0.1], 'Z', [0, 0, 0.125]],
+  ]) {
+    segment([0, 0, 0], tip, C.axis, 1.5);
+    const at = project(labelAt);
+    ctx.fillStyle = C['ink-2']; ctx.fillText(label, at[0], at[1]);
+  }
+
+  const linkWidth = clamp(0.016 * scale, 4, 14);
+  for (const arm of arms.values()) {
+    const tool = arm.latest && arm.latest.tool;
+    const points = tool && tool.model_points;
+    if (!points || points.length < 2) continue;
+
+    // Shadow on the table: a depth cue for a view with no perspective.
+    for (let i = 0; i + 1 < points.length; i++) {
+      segment([points[i][0], points[i][1], 0], [points[i + 1][0], points[i + 1][1], 0], C.ink, linkWidth * 0.8, 0.1);
+    }
+    // The tool's recent path.
+    const trail = arm.trail, newest = trail.length ? trail[trail.length - 1].t : 0;
+    for (let i = 1; i < trail.length; i++) {
+      if (trail[i].t - trail[i - 1].t > GAP_MS) continue;
+      segment(trail[i - 1].p, trail[i].p, C.measured, 2, clamp(1 - (newest - trail[i].t) / TRAIL_MS, 0, 1));
+    }
+
+    const strokes = [{ a: [points[0][0], points[0][1], 0], b: points[0], width: linkWidth * 1.5, color: C['ink-2'] }];
+    const last = points.length - 1;
+    for (let i = 0; i < last; i++) {
+      // The final link is the gripper: drawn thin, with the jaws added below.
+      strokes.push({ a: points[i], b: points[i + 1], width: i === last - 1 ? linkWidth * 0.4 : linkWidth, color: C.ink });
+    }
+    if (tool.quaternion) {
+      // Schematic jaws: a V hinged behind the tool point that widens with the opening.
+      const approach = rotate(tool.quaternion, [0, 0, 1]), closing = rotate(tool.quaternion, jawAxis);
+      const tip = points[last];
+      const half = 0.004 + 0.036 * clamp(arm.latest.gripper_opening || 0, 0, 1);
+      const hinge = tip.map((value, k) => value - 0.05 * approach[k]);
+      for (const side of [-1, 1]) {
+        strokes.push({ a: hinge, b: tip.map((value, k) => value + side * half * closing[k]), width: linkWidth * 0.4, color: C.ink });
+      }
+    }
+    // Far strokes first, each over a surface-coloured underlay so crossings stay readable.
+    const depth = (stroke) => (project(stroke.a)[2] + project(stroke.b)[2]) / 2;
+    strokes.sort((s, t) => depth(s) - depth(t));
+    for (const stroke of strokes) {
+      segment(stroke.a, stroke.b, C.surface, stroke.width + 4);
+      segment(stroke.a, stroke.b, stroke.color, stroke.width);
+    }
+    for (let i = 0; i < last; i++) {
+      const at = project(points[i]);
+      ctx.beginPath(); ctx.arc(at[0], at[1], linkWidth * 0.42, 0, 2 * Math.PI);
+      ctx.fillStyle = C.surface; ctx.fill();
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    const at = project(points[last]);
+    ctx.beginPath(); ctx.arc(at[0], at[1], 6, 0, 2 * Math.PI); ctx.fillStyle = C.surface; ctx.fill();
+    ctx.beginPath(); ctx.arc(at[0], at[1], 4, 0, 2 * Math.PI); ctx.fillStyle = C.measured; ctx.fill();
+  }
+}
+
+function setView(name) {
+  Object.assign(view, VIEWS[name], { zoom: 1 });
+  for (const button of $('views').children) button.setAttribute('aria-pressed', String(button.dataset.view === name));
+  dirty = true;
+}
+
+function wireScene() {
+  const scene = $('scene');
+  let drag = null;
+  scene.addEventListener('pointerdown', (event) => {
+    drag = { x: event.clientX, y: event.clientY };
+    scene.setPointerCapture(event.pointerId);
+  });
+  scene.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    view.azimuth -= (event.clientX - drag.x) * 0.008;
+    view.elevation = clamp(view.elevation + (event.clientY - drag.y) * 0.008, -0.2, Math.PI / 2);
+    drag = { x: event.clientX, y: event.clientY };
+    for (const button of $('views').children) button.setAttribute('aria-pressed', 'false');
+    dirty = true;
+  });
+  const release = () => { drag = null; };
+  scene.addEventListener('pointerup', release);
+  scene.addEventListener('pointercancel', release);
+  scene.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    view.zoom = clamp(view.zoom * Math.exp(-event.deltaY * 0.0015), 0.4, 5);
+    dirty = true;
+  }, { passive: false });
+  scene.addEventListener('dblclick', () => setView('3d'));
+  $('views').addEventListener('click', (event) => {
+    if (event.target.dataset.view) setView(event.target.dataset.view);
+  });
+}
+
+// ---------------------------------------------------------------- cameras
+
+const cameras = new Map();  // name -> tile and polling state
+
+async function pollCameraList() {
+  for (;;) {
+    try {
+      const response = await fetch('/api/cameras', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      syncCameras(await response.json());
+    } catch { /* the connection pill already reports an offline station */ }
+    await sleep(3000);
+  }
+}
+
+function syncCameras(list) {
+  // Wrist cameras first, then by name.
+  const rank = (name) => (name.includes('wrist') ? 0 : 1);
+  list.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+  const names = new Set(list.map((camera) => camera.name));
+  for (const [name, camera] of cameras) {
+    if (!names.has(name)) { camera.listed = false; camera.figure.remove(); cameras.delete(name); }
+  }
+  for (const { name, available } of list) {
+    let camera = cameras.get(name);
+    if (!camera) {
+      camera = buildCamera(name);
+      cameras.set(name, camera);
+      runCamera(camera);
+    }
+    camera.available = available;
+    $('camera-grid').append(camera.figure);  // keeps the sorted order
+  }
+  $('camera-empty').hidden = list.length > 0;
+  $('camera-empty').textContent = 'The station has no cameras configured.';
+}
+
+function buildCamera(name) {
+  const figure = el('figure', 'camera');
+  const frame = el('div', 'frame');
+  const canvas = el('canvas');
+  const overlay = el('div', 'overlay', 'Waiting for a frame…');
+  frame.append(canvas, overlay);
+  const caption = el('figcaption');
+  const stats = el('span', 'stats num');
+  const camera = {
+    name, figure, canvas, overlay, stats, listed: true, available: true, captures: [], lastCapture: null,
+    quarterTurns: Number(recall(`rotate:${name}`)) || 0,  // a wrist camera is often mounted sideways
+  };
+  const rotate = el('button', null, 'Rotate');
+  rotate.addEventListener('click', () => {
+    camera.quarterTurns = (camera.quarterTurns + 1) % 4;
+    remember(`rotate:${name}`, camera.quarterTurns);
+  });
+  const expand = el('button', null, 'Expand');
+  expand.addEventListener('click', () => {
+    expand.textContent = figure.classList.toggle('wide') ? 'Shrink' : 'Expand';
+  });
+  caption.append(el('strong', null, name), stats, rotate, expand);
+  figure.append(frame, caption);
+  return camera;
+}
+
+async function runCamera(camera) {
+  const noSignal = (message) => {
+    camera.overlay.hidden = false;
+    camera.overlay.textContent = message;
+    camera.stats.textContent = '';
+  };
+  while (camera.listed) {
+    if (document.hidden) { await sleep(500); continue; }  // do not load the station for a hidden tab
+    if (!camera.available) { noSignal('Camera unavailable'); await sleep(RETRY_MS); continue; }
+    const started = performance.now();
+    try {
+      const response = await fetch(`/api/cameras/${encodeURIComponent(camera.name)}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const capturedNs = response.headers.get('x-captured-at-unix-ns');
+      const bitmap = await createImageBitmap(await response.blob());
+      const size = `${bitmap.width}×${bitmap.height}`;
+      const sideways = camera.quarterTurns % 2 === 1;
+      const width = sideways ? bitmap.height : bitmap.width, height = sideways ? bitmap.width : bitmap.height;
+      if (camera.canvas.width !== width || camera.canvas.height !== height) {
+        camera.canvas.width = width;
+        camera.canvas.height = height;
+        camera.canvas.style.aspectRatio = `${width} / ${height}`;
+      }
+      const context = camera.canvas.getContext('2d');
+      context.setTransform(1, 0, 0, 1, width / 2, height / 2);
+      context.rotate(camera.quarterTurns * Math.PI / 2);
+      context.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+      bitmap.close();
+      camera.overlay.hidden = true;
+
+      // Count only frames with a new capture time: a poll can return the same frame twice.
+      const now = performance.now();
+      if (capturedNs == null || capturedNs !== camera.lastCapture) camera.captures.push(now);
+      camera.lastCapture = capturedNs;
+      while (now - camera.captures[0] > 1000) camera.captures.shift();
+      const age = capturedNs == null ? NaN : Date.now() - Number(capturedNs) / 1e6;
+      // Age needs the browser and station clocks to agree, so implausible values are dropped.
+      const ageText = age >= 0 && age < 60000 ? ` · ${Math.round(age)} ms old` : '';
+      camera.stats.textContent = `${size} · ${camera.captures.length} fps${ageText}`;
+    } catch (error) {
+      noSignal(`No signal (${error.message})`);
+      await sleep(RETRY_MS);
+      continue;
+    }
+    await sleep(Math.max(0, CAMERA_POLL_MS - (performance.now() - started)));
+  }
+}
+
+// ---------------------------------------------------------------- start
+
+function wireToolbar() {
+  $('windows').addEventListener('click', (event) => {
+    const seconds = Number(event.target.dataset.seconds);
+    if (!seconds) return;
+    windowMs = seconds * 1000;
+    for (const button of $('windows').children) button.setAttribute('aria-pressed', String(button === event.target));
+    dirty = true;
+  });
+  $('pause').addEventListener('click', () => {
+    paused = !paused;
+    $('pause').setAttribute('aria-pressed', String(paused));
+    $('pause').textContent = paused ? 'Resume traces' : 'Pause traces';
+  });
+}
+
+function frame() {
+  if (dirty) {
+    dirty = false;
+    drawScene();
+    for (const arm of arms.values()) drawTraces(arm);
+  }
+  requestAnimationFrame(frame);
+}
+
+readColors();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+new ResizeObserver(() => { dirty = true; }).observe(document.body);
+wireScene();
+wireToolbar();
+fetch('/api/info').then((response) => response.json()).then((info) => {
+  $('station').textContent = info.station;
+}).catch(() => {});
+pollState();
+pollCameraList();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -35,6 +35,8 @@ class Landing(BaseModel):
     # Measured distances from the arm, when perception is calibrated to the table.
     landing_distance_m: float | None = None
     bin_distance_m: float | None = None
+    # How far left (+) of the bin the ball lies, as an angle seen from the arm.
+    bearing_error_degrees: float | None = None
     note: str = ""
 
 

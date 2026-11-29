@@ -25,6 +25,12 @@ CHANGE_THRESHOLD = 28
 # There is one bin, so take the best match even at a modest score: a ball inside it
 # lowers its score.
 BIN_SCORE_THRESHOLD = 0.3
+# A crumpled tissue scores about 0.55 on real frames; the white gripper finger scores
+# lower and is far larger than a ball.
+BALL_SCORE_THRESHOLD = 0.4
+BALL_MAX_IMAGE_SHARE = 0.02
+# The share of the bin outline, measured from its centre, that counts as inside.
+INSIDE_SHARE = 0.75
 
 
 @dataclass(frozen=True)
@@ -114,7 +120,15 @@ class Detection:
         return cv2.convexHull(points)
 
     def contains(self, pixel: tuple[float, float]) -> bool:
-        return cv2.pointPolygonTest(self.hull, pixel, False) >= 0
+        """Whether a ball centred on this pixel is inside the bin.
+
+        Tested against the outline shrunk toward its centre. Seen at a slant, a ball
+        resting against the outside of the near wall overlaps the full outline; a ball
+        inside sits nearer the middle, never closer to the wall than its own radius.
+        """
+        centre = np.array(self.hull_centre)
+        inner = (centre + INSIDE_SHARE * (self.hull.reshape(-1, 2) - centre)).astype(np.float32)
+        return cv2.pointPolygonTest(inner.reshape(-1, 1, 2), pixel, False) >= 0
 
     @property
     def hull_centre(self) -> tuple[float, float]:
@@ -207,6 +221,9 @@ def changed_pixels(before: Image.Image, after: Image.Image) -> np.ndarray:
 class LocalPerception:
     """Judges camera frames with a segmentation model and table geometry."""
 
+    # A fixed camera's frames line up, so changed pixels are evidence of a new ball.
+    use_frame_difference = True
+
     def __init__(
         self,
         detector: Detector,
@@ -222,6 +239,7 @@ class LocalPerception:
         self._ball_prompt = ball_prompt
         self.debug_directory = debug_directory
         self._overlays = 0
+        self._last_bin: Detection | None = None
 
     async def plan_graph(
         self, instruction: str, catalog: str, feedback: str | None = None
@@ -232,16 +250,24 @@ class LocalPerception:
         found = self._detector.detect(image, self._bin_prompt, BIN_SCORE_THRESHOLD)
         return max(found, key=lambda detection: detection.score, default=None)
 
+    def _balls(self, image: Image.Image) -> list[Detection]:
+        found = self._detector.detect(image, self._ball_prompt, BALL_SCORE_THRESHOLD)
+        largest = BALL_MAX_IMAGE_SHARE * image.width * image.height
+        return [ball for ball in found if ball.area <= largest]
+
     def _bin_in_either(self, before: Image.Image, after: Image.Image) -> Detection | None:
-        """The bin does not move during a throw, so the earlier frame will do."""
-        return self._bin(after) or self._bin(before)
+        """The bin does not move during a throw, so prefer the earlier frame: a ball
+        that lands against the bin can be segmented as part of it and stretch its
+        outline. The outline is kept for the verification that follows."""
+        self._last_bin = self._bin(before) or self._bin(after)
+        return self._last_bin
 
     def _landed_in_bin(
         self, bin_found: Detection, before: Image.Image, balls: list[Detection]
     ) -> bool:
         """More balls inside the bin outline than before the throw: a ball that lands
         on top of an earlier one is not a new detection, but it is one more ball."""
-        earlier = self._detector.detect(before, self._ball_prompt)
+        earlier = self._balls(before)
         inside_before = sum(bin_found.contains(ball.centroid) for ball in earlier)
         inside_after = sum(bin_found.contains(ball.centroid) for ball in balls)
         return inside_after > inside_before
@@ -293,7 +319,7 @@ class LocalPerception:
 
     async def check_grasp(self, image: bytes) -> GraspCheck:
         frame = decode(image)
-        balls = self._detector.detect(frame, self._ball_prompt)
+        balls = self._balls(frame)
         # A held ball fills a visible share of the wrist camera's view.
         share = max((ball.area for ball in balls), default=0) / (frame.width * frame.height)
         return GraspCheck(holding=share > 0.01, note=f"largest ball covers {share:.1%} of the view")
@@ -308,14 +334,32 @@ class LocalPerception:
         on a bright table barely changes the pixels under it, and a ball that lands
         against an old one sits where a ball already was.
         """
-        earlier = [ball.centroid for ball in self._detector.detect(before, self._ball_prompt)]
+        earlier = [ball.centroid for ball in self._balls(before)]
         changed = changed_pixels(before, after)
-        candidates = []
-        for ball in balls:
+
+        def reach(ball: Detection) -> float:
             diameter = max(2.0 * math.sqrt(ball.area / math.pi), 8.0)
-            unmatched = all(math.dist(ball.centroid, centre) > diameter for centre in earlier)
+            return diameter if self.use_frame_difference else 1.5 * diameter
+
+        # Each earlier ball accounts for at most one ball now, so a ball that lands
+        # beside an old one is still left over as new.
+        left_over = list(range(len(balls)))
+        for centre in earlier:
+            nearest = min(
+                left_over,
+                key=lambda index: math.dist(balls[index].centroid, centre),
+                default=None,
+            )
+            if nearest is not None and math.dist(balls[nearest].centroid, centre) <= reach(
+                balls[nearest]
+            ):
+                left_over.remove(nearest)
+        candidates = []
+        for index, ball in enumerate(balls):
+            unmatched = index in left_over
             share = float(changed[ball.mask].mean())
-            if unmatched or share >= NEW_BALL_CHANGED_FRACTION:
+            moved = self.use_frame_difference and share >= NEW_BALL_CHANGED_FRACTION
+            if unmatched or moved:
                 candidates.append((unmatched, share * ball.score, share, ball))
         if candidates:
             unmatched, _, share, ball = max(candidates, key=lambda item: item[:2])
@@ -324,6 +368,8 @@ class LocalPerception:
                 ball.centroid,
                 f"new ball: SAM 3 score {ball.score:.2f}, {evidence}, {share:.0%} changed",
             )
+        if not self.use_frame_difference:
+            return None, f"no new '{self._ball_prompt}' among {len(balls)} detected"
         # No segmented ball is new. Fall back to the largest ball-sized changed blob.
         count, _, stats, centroids = cv2.connectedComponentsWithStats(
             changed.astype(np.uint8), connectivity=8
@@ -347,7 +393,7 @@ class LocalPerception:
     async def judge_landing(self, before: bytes, after: bytes) -> Landing:
         frame_before, frame_after = decode(before), decode(after)
         bin_found = self._bin_in_either(frame_before, frame_after)
-        balls = self._detector.detect(frame_after, self._ball_prompt)
+        balls = self._balls(frame_after)
         if bin_found is None:
             note = f"SAM 3 found no '{self._bin_prompt}'"
             self._overlay("judge", frame_after, None, balls, None, [note])
@@ -396,8 +442,8 @@ class LocalPerception:
 
     async def verify_in_bin(self, image: bytes) -> Verification:
         frame = decode(image)
-        bin_found = self._bin(frame)
-        balls = self._detector.detect(frame, self._ball_prompt)
+        bin_found = self._last_bin or self._bin(frame)
+        balls = self._balls(frame)
         if bin_found is None:
             note = f"SAM 3 found no '{self._bin_prompt}'"
             self._overlay("verify", frame, None, balls, None, [note])

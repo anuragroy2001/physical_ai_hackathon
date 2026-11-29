@@ -30,6 +30,16 @@ uv run python hello_robot.py     # slow test move -> back to rest -> torque off
 Follow the RUA [getting-started guide](https://github.com/Hebbian-Robotics/rua/blob/v0.1.11/docs/getting-started.md),
 then run `scripts/agent.sh --camera wrist "..."` against the real station.
 
+## Live viewer
+```sh
+scripts/viewer.sh                # http://127.0.0.1:8790, for the station on the default port
+```
+A browser page that shows the arm's pose in 3D, each joint's measured and commanded angle
+over time, and every station camera. It is read-only: it forwards the station's `/state`
+and `/cameras` GET routes and nothing that can move the arm. Start the station first.
+`--station http://127.0.0.1:8899` points it at a station on another port, and
+`--host 0.0.0.0` lets teammates on the same network watch.
+
 ## Graph-as-policy ball thrower
 Gemini turns a spoken instruction into a graph of local skills, and that is all it does.
 A local executor walks the graph. SAM 3 and table geometry judge the camera frames, and
@@ -96,6 +106,7 @@ and annotated SAM 3 overlays under `runs/`. SAM 3 loads from the Hugging Face ca
 - `throw_probe.py`: measures and calibrates the throw on its own
 - `agent_quickstart.py`: RUA reference agent loop (Gemini Interactions); start customizing here
 - `hello_robot.py`: scripted move example
+- `viewer.py`, `viewer.html`: live browser view of the arm and cameras
 - `sim/`: MuJoCo SO-101 fixture copied from RUA v0.1.11 (Apache-2.0)
 - `scripts/robot_assets.py`: fetches checksum-pinned SO-101 assets into `robots/so101/`
 
