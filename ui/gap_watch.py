@@ -357,7 +357,8 @@ def main() -> None:
     trace = Trace(path)
     print(f"gap_watch: trace {trace.path}", file=sys.stderr, flush=True)
     task = next((a for a in reversed(argv[1:]) if not a.startswith("-")), "")
-    trace("start", script=str(script), argv=argv[1:], task=task, cwd=os.getcwd())
+    trace("start", script=str(script), argv=argv[1:], task=task, cwd=os.getcwd(),
+          station=os.environ.get("HEBBIAN_STATION_URL", "http://127.0.0.1:8792").rstrip("/"))
     already = [m for m in PATCHES if m in sys.modules]
     if already:
         print(f"gap_watch: already imported, not hooked: {already}", file=sys.stderr)

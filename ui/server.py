@@ -8,7 +8,8 @@ ground-truth scene and score from sim_robot/episode.py. Open http://127.0.0.1:89
   uv run python ../ui/server.py --trace ../ui/runs/20261129-150000.jsonl   # replay a recorded trace
   uv run python ../ui/server.py --run runs/20261129-135231                # a pick_gap run dir without a trace
 
-Three pages: /sim (this live view), /real (a recorded real-arm run: video + its graph log, from --real-dir,
+Three pages: /sim (this live view; once the run has a recording from sim_robot/tools/recorder.py it can switch
+to that video, with a seek bar), /real (a recorded real-arm run: video + its graph log, from --real-dir,
 default ui/real_input/; see REAL_INPUT below) and /recon (3D reconstruction, a placeholder to fill in).
 """
 
@@ -144,6 +145,50 @@ def real_input(folder: Path) -> dict:
     return out
 
 
+def _summary_t0(summary: dict) -> float | None:
+    if "t0" in summary:
+        return float(summary["t0"])
+    try:  # recordings made before t0 was written: local time, to the second
+        return time.mktime(time.strptime(summary["start"], "%Y-%m-%d %H:%M:%S"))
+    except Exception:
+        return None
+
+
+def sim_recording(rows: list[dict]) -> dict | None:
+    """The sim_robot/tools/recorder.py episode of this trace's run: same station (when both say), most time overlap.
+    Returns the videos plus, per camera, the wall time of every video frame (frames are not evenly spaced)."""
+    start = next((r for r in rows if r.get("event") == "start"), None)
+    if start is None:
+        return None
+    t_a, t_b = start["t"], rows[-1]["t"]
+    best, best_overlap = None, 0.0
+    for summary_file in (SIM_ROBOT / "runs").rglob("summary.json"):
+        try:
+            summary = json.loads(summary_file.read_text())
+        except Exception:
+            continue
+        t0 = _summary_t0(summary)
+        if t0 is None:
+            continue
+        if start.get("station") and summary.get("station") and start["station"] != summary["station"]:
+            continue
+        overlap = min(t_b, t0 + summary.get("duration_s", 0)) - max(t_a, t0)
+        if overlap > best_overlap:
+            best, best_overlap = (summary_file.parent, summary, t0), overlap
+    if best is None:
+        return None
+    folder, summary, t0 = best
+    times: dict[str, list[float]] = {}
+    for line in (folder / "state.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        for camera in row.get("frames", {}):
+            times.setdefault(camera, []).append(round(t0 + row["t"], 3))
+    rel = folder.relative_to(SIM_ROBOT / "runs")
+    videos = {c: f"/simrec/{rel.as_posix()}/{c}.mp4" for c in times if (folder / f"{c}.mp4").exists()}
+    return {"folder": str(rel), "t0": t0, "fps": summary.get("fps"), "videos": videos, "times": times,
+            "overlap_s": round(best_overlap, 1)}
+
+
 class State:
     trace: Path | None = None
     run: Path | None = None
@@ -223,6 +268,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send((STATIC / "index.html").read_bytes(), "text/html; charset=utf-8")
         if p == "/recon":
             return self.send((STATIC / "recon.html").read_bytes(), "text/html; charset=utf-8")
+        if p == "/api/sim_recording":
+            _, rows = State.events()
+            return self.send(json.dumps(sim_recording(rows)).encode(), "application/json")
+        if p.startswith("/simrec/"):
+            root = (SIM_ROBOT / "runs").resolve()
+            f = (root / p[8:]).resolve()
+            if f.is_file() and root in f.parents:
+                return self.send_file(f)
         if p == "/api/real":
             return self.send(json.dumps(real_input(State.real), default=str).encode(), "application/json")
         if p.startswith("/real/"):

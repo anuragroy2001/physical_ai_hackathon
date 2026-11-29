@@ -452,11 +452,49 @@ function syncReal() {
   cut(); render();
 }
 
+// ---- sim page: live camera while the run goes; afterwards the run's recording (sim_robot/tools/recorder.py), with a
+// seek bar, and the graph follows the video. Video frame i of a camera was taken at rec.times[camera][i].
+let simSrc = "live", rec = null, userPickedSrc = false;
+async function pollSimRecording() {
+  if (MODE !== "sim" || !allEvents.length) return;
+  try {
+    const r = await (await fetch("/api/sim_recording")).json();
+    const changed = JSON.stringify(r?.videos) !== JSON.stringify(rec?.videos);
+    rec = r && Object.keys(r.videos || {}).length ? r : null;
+    const finished = allEvents.some((e) => e.event === "result" || e.event === "exit");
+    if (rec && finished && !userPickedSrc && simSrc === "live") setSimSrc("rec");
+    else if (changed) setSimSrc(simSrc);
+  } catch {}
+}
+function recCam() { return rec && (rec.videos[mainCam] ? mainCam : Object.keys(rec.videos)[0]); }
+function setSimSrc(src) {
+  simSrc = src === "rec" && rec ? "rec" : "live";
+  const v = $("real-video"), recording = simSrc === "rec";
+  $("srcbar").hidden = false;
+  $("srcbar").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.src === simSrc); if (b.dataset.src === "rec") b.disabled = !rec; });
+  $("rec-note").textContent = rec ? `recording ${rec.folder.split("/").pop()}` : "recording appears when the run ends (needs sim_robot/tools/recorder.py running)";
+  v.hidden = !recording; $("live-img").hidden = recording;
+  if (recording) {
+    const url = rec.videos[recCam()];
+    if (v.dataset.src !== url) { const t = v.currentTime || 0; v.dataset.src = url; v.src = url; v.addEventListener("loadedmetadata", () => { v.currentTime = t; }, { once: true }); }
+  } else { v.pause(); replayAt = null; }
+  syncSim();
+}
+function syncSim() {
+  if (MODE !== "sim" || simSrc !== "rec" || !rec || !allEvents.length) return;
+  const v = $("real-video"), times = rec.times[recCam()] || [];
+  if (!times.length) return;
+  const i = Math.min(times.length - 1, Math.max(0, Math.floor(v.currentTime * (rec.fps || 2))));
+  replayAt = times[i] - allEvents[0].t;
+  cut(); render();
+}
+$("srcbar").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b && !b.disabled) { userPickedSrc = true; setSimSrc(b.dataset.src); } });
+
 $("replay").addEventListener("click", () => {
-  if (MODE === "real") { const v = $("real-video"); v.currentTime = 0; v.play(); return; }
+  if (MODE === "real" || simSrc === "rec") { const v = $("real-video"); v.currentTime = 0; v.play(); return; }
   replayTimer ? stopReplay() : replay();
 });
-$("cams").addEventListener("click", (e) => { const f = e.target.closest("figure"); if (f) mainCam = f.dataset.name; });
+$("cams").addEventListener("click", (e) => { const f = e.target.closest("figure"); if (f) { mainCam = f.dataset.name; if (simSrc === "rec") setSimSrc("rec"); } });
 document.querySelectorAll(".tabs a").forEach((a) => a.classList.toggle("on", a.dataset.page === MODE));
 
 async function pollLive() {
@@ -473,4 +511,7 @@ if (MODE === "real") {
   pollTrace(); pollLive();
   setInterval(pollTrace, 800);
   setInterval(pollLive, 250);
+  ["timeupdate", "seeked", "play", "pause"].forEach((ev) => $("real-video").addEventListener(ev, syncSim));
+  setTimeout(() => { setSimSrc("live"); pollSimRecording(); }, 600);
+  setInterval(pollSimRecording, 3000);
 }
