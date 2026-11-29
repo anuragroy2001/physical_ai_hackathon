@@ -7,3 +7,4 @@ __pycache__/
 /.cache/
 /traces/
 /runs/
+/look*.jpg
