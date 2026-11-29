@@ -123,9 +123,15 @@ class SortPerception:
         bin_prompts: Mapping[Category, str] | None = None,
         item_threshold: float = 0.8,
         debug_directory: Path | None = None,
+        reach_scale: float = 1.0,
+        offset: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         self._detector = detector
         self._calibration = calibration
+        # Correction measured on the table: camera distances from the pan axis are
+        # multiplied by reach_scale, then shifted by offset (forward, left), metres.
+        self._reach_scale = reach_scale
+        self._offset = offset
         self.items = items
         self.bin_prompts = dict(bin_prompts or {"rubbish": "colander", "useful": "glass bowl"})
         self._item_threshold = item_threshold
@@ -133,7 +139,11 @@ class SortPerception:
         self._overlays = 0
 
     def table(self, pixel: tuple[float, float], image: Image.Image) -> tuple[float, float]:
-        return self._calibration.to_table(pixel, image.size)
+        forward, left = self._calibration.to_table(pixel, image.size)
+        return (
+            forward * self._reach_scale + self._offset[0],
+            left * self._reach_scale + self._offset[1],
+        )
 
     def find_bins(self, image: Image.Image) -> dict[Category, BinSpot]:
         bins: dict[Category, BinSpot] = {}
