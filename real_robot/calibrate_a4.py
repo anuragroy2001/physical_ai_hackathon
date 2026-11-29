@@ -42,10 +42,10 @@ ArmSide = Literal["right", "left", "bottom", "top"]
 
 
 def sheet_table_points(
-    near: float, left_offset: float, landscape: bool
+    near: float, left_offset: float, landscape: bool, long: float = A4_LONG, short: float = A4_SHORT
 ) -> list[tuple[float, float]]:
     """Near-left, near-right, far-right, far-left as (forward, left) in metres."""
-    depth, width = (A4_SHORT, A4_LONG) if landscape else (A4_LONG, A4_SHORT)
+    depth, width = (short, long) if landscape else (long, short)
     half = width / 2
     return [
         (near, left_offset + half),
@@ -94,7 +94,7 @@ def find_sheet(frame: np.ndarray) -> np.ndarray | None:
         long_side = (sides[0] + sides[2]) / 2
         short_side = (sides[1] + sides[3]) / 2
         ratio = max(long_side, short_side) / max(1.0, min(long_side, short_side))
-        if not 1.15 < ratio < 1.75:  # A4 is 1.414; allow for perspective
+        if not 1.05 < ratio < 2.2:  # A4 is 1.414, a notebook page up to ~1.6; allow for perspective
             continue
         if area > best_area:
             best, best_area = approx.reshape(4, 2).astype(np.float64), area
@@ -171,6 +171,8 @@ async def main(
     landscape: Annotated[
         bool, Parameter(help="Long side across instead of pointing forward.", negative=False)
     ] = False,
+    long_cm: Annotated[float, Parameter(help="Sheet's long side, cm (A4: 29.7).")] = 29.7,
+    short_cm: Annotated[float, Parameter(help="Sheet's short side, cm (A4: 21.0).")] = 21.0,
     arm_side: Annotated[
         ArmSide, Parameter(help="Which edge of the overhead image the arm's base is on.")
     ] = "right",
@@ -209,7 +211,9 @@ async def main(
         corners = order_corners(found, arm_side)
         how = "found automatically"
 
-    table_points = sheet_table_points(near_cm / 100, left_cm / 100, landscape)
+    table_points = sheet_table_points(
+        near_cm / 100, left_cm / 100, landscape, long_cm / 100, short_cm / 100
+    )
     height, width = frame.shape[:2]
     calibration = TableCalibration.from_points(corners, table_points, (width, height))
     calibration.save(

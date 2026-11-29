@@ -49,7 +49,7 @@ class SortSettings:
     # table and 10-25 cm from the pan axis (mapped in simulation), so the arm comes in
     # high with any orientation, turns straight down at hover height, then descends.
     transit_height: float = 0.12
-    hover_height: float = 0.05
+    hover_height: float = 0.04
     default_grasp_height: float = 0.02
     # Above the bin rim, so the item drops in without the jaw touching the bin.
     place_height: float = 0.18
@@ -159,8 +159,16 @@ class SortPerception:
         in_bin: dict[Category, int] = {category: 0 for category in bins}
         for item_type in self.items:
             for found in self._detector.detect(image, item_type.prompt, self._item_threshold):
+                table = self.table(found.centroid, image)
+                # In the bin only if it overlaps the bin in the image AND sits within the
+                # bin's radius on the table: from a low camera, an item behind a bin
+                # overlaps it in the picture without being in it.
                 holder = next(
-                    (c for c, spot in bins.items() if spot.detection.contains(found.centroid)),
+                    (
+                        c for c, spot in bins.items()
+                        if spot.detection.contains(found.centroid)
+                        and math.dist(table, spot.table) <= spot.radius * 1.2
+                    ),
                     None,
                 )
                 if holder is not None:
@@ -411,7 +419,7 @@ async def locate_bins(context: SortContext, params: NoParams) -> SkillResult:
     context.bins = context.perception.find_bins(image)
     _, context.in_bin = context.perception.find_items(image, context.bins)
     context.perception.overlay("locate", image, [], context.bins)
-    missing = [c for c in CATEGORIES if c not in context.bins]
+    missing = [c for c in context.perception.bin_prompts if c not in context.bins]
     if missing:
         return SkillResult(
             "not_found",
@@ -431,13 +439,28 @@ async def find_item(context: SortContext, params: NoParams) -> SkillResult:
         item
         for item in items
         if item.category is not None
+        and item.category in context.perception.bin_prompts
         and settings.min_reach <= item.reach <= settings.max_reach
         and not any(math.dist(item.table, skip) < SAME_ITEM_METRES for skip in context.skipped)
     ]
     context.target = pickable[0] if pickable else None
     context.perception.overlay("find", image, items, context.bins, context.target)
     if context.target is None:
-        return SkillResult("none_left", f"nothing left to sort ({len(items)} loose, none pickable)")
+        if items:
+            reasons = []
+            for item in items:
+                if item.category is None or item.category not in context.perception.bin_prompts:
+                    reasons.append(f"{item.label or item.prompt}: no bin for it")
+                elif not settings.min_reach <= item.reach <= settings.max_reach:
+                    reasons.append(
+                        f"{item.label or item.prompt}: {item.reach * 100:.0f} cm away, outside "
+                        f"{settings.min_reach * 100:.0f}-{settings.max_reach * 100:.0f} cm"
+                    )
+                else:
+                    reasons.append(f"{item.label or item.prompt}: skipped after a failed grasp")
+            print("  WARNING: items left on the table: " + "; ".join(reasons), flush=True)
+            return SkillResult("none_left", "nothing pickable left: " + "; ".join(reasons))
+        return SkillResult("none_left", "the table is clear")
     item = context.target
     return SkillResult(
         "found",
@@ -490,7 +513,8 @@ async def place_item(context: SortContext, params: NoParams) -> SkillResult:
     if orientation is None:
         return SkillResult("unreachable", f"the {item.category} bin is out of reach from above")
     await motion.move(
-        context.moving_arm, above, orientation, context.settings.speed, f"Move above the {item.category} bin"
+        context.moving_arm, above, orientation, context.settings.speed,
+        f"Move above the {item.category} bin", context.arm,
     )
     require(await context.moving_arm.set_gripper(1.0), "Release")
     await asyncio.sleep(0.5)
