@@ -9,9 +9,5 @@ __pycache__/
 /runs/
 /look*.jpg
 
-# Per-setup calibration (camera + taught positions); redo for each camera position
-/calibration*.json
+# Calibration images show people at the table; keep them local
 /calibration-*.jpg
-/touch_points.json
-/taught_bins.json
-/wrist_align.json
