@@ -93,14 +93,22 @@ class Episode:
                 continue
             first = cv2.imread(str(files[0]))
             h, w = first.shape[:2]
-            vw = cv2.VideoWriter(str(self.dir / f"{c}.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), max(1.0, 1.0 / period), (w, h))
+            fps = max(1.0, 1.0 / period)
+            # H.264 ("avc1") so browsers can play it (ui/ seeks in it); mp4v is the fallback where no H.264 encoder exists
+            vw = cv2.VideoWriter(str(self.dir / f"{c}.mp4"), cv2.VideoWriter_fourcc(*"avc1"), fps, (w, h))
+            if not vw.isOpened():
+                vw = cv2.VideoWriter(str(self.dir / f"{c}.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
             for f in files:
                 img = cv2.imread(str(f))
                 if img is not None and img.shape[:2] == (h, w):
                     vw.write(img)
             vw.release()
         final = self.rows[-1].get("score")
+        # t0 / fps / station let ui/server.py line the video up with a run's trace: video frame i of a camera is the
+        # i-th row of state.jsonl that has that camera, taken at t0 + row["t"]
         summary = {"label": self.label, "start": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.t0)),
+                   "t0": round(self.t0, 3), "fps": max(1.0, 1.0 / period),
+                   "station": os.environ.get("HEBBIAN_STATION_URL", "http://127.0.0.1:8792").rstrip("/"),
                    "duration_s": round(duration, 1), "samples": len(self.rows), "final_score": final,
                    "first_layout": self.rows[0].get("scene"), "dir": str(self.dir)}
         (self.dir / "summary.json").write_text(json.dumps(summary, indent=1))
