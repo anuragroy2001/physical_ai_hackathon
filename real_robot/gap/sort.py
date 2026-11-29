@@ -125,10 +125,11 @@ class SortPerception:
         debug_directory: Path | None = None,
         reach_scale: float = 1.0,
         offset: tuple[float, float] = (0.0, 0.0),
-        taught_bins: Mapping[Category, tuple[float, float]] | None = None,
+        taught_bins: Mapping[Category, Mapping[str, Any]] | None = None,
     ) -> None:
-        # Bin centres taught by hand (teach_bin): a bin's raised rim misleads a low,
-        # angled camera, so a taught centre wins over the camera's for placing.
+        # Bin corrections taught by hand (teach_bin + learn_bin_offsets): a bin's raised
+        # rim misleads a low, angled camera. An "offset" (true centre minus the camera's
+        # estimate) follows the bin when it moves; a bare "position" is used as is.
         self.taught_bins = dict(taught_bins or {})
         self._detector = detector
         self._calibration = calibration
@@ -159,9 +160,14 @@ class SortPerception:
             centre = best.hull_centre
             left_edge = self.table((best.box[0], centre[1]), image)
             right_edge = self.table((best.box[2], centre[1]), image)
+            seen = self.table(centre, image)
+            taught = self.taught_bins.get(category) or {}
+            if "offset" in taught:
+                seen = (seen[0] + taught["offset"][0], seen[1] + taught["offset"][1])
+            elif "position" in taught:
+                seen = tuple(taught["position"])  # type: ignore[assignment]
             bins[category] = BinSpot(
-                category, self.taught_bins.get(category) or self.table(centre, image), centre,
-                math.dist(left_edge, right_edge) / 2, best,
+                category, seen, centre, math.dist(left_edge, right_edge) / 2, best,
             )
         return bins
 
