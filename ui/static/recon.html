@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Reconstruction</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="page">
+  <nav class="tabs" aria-label="Pages">
+    <a href="/sim">Sim</a><a href="/real">Real</a><a href="/recon" class="on">3D reconstruction</a>
+  </nav>
+  <header class="task">
+    <span class="task-tag">3D</span>
+    <h1>Scene reconstruction</h1>
+    <span class="pill idle">to be added</span>
+  </header>
+  <p class="logline"><span class="tri">▸</span> real-to-sim: captures → SAM 3D meshes → MuJoCo scene</p>
+
+  <!-- Placeholder: replace this section with the reconstruction viewer.
+       Inputs that already exist in the repo: tooling/outputs/mujoco/* (SAM 3D object meshes),
+       tooling/outputs/3d stray scanner capture/ (table rebuild), tooling/captures/* (RGB-D frames).
+       Serve extra files by adding a route in ui/server.py (see the /real/ route for one with video range support). -->
+  <section class="card" id="recon">
+    <div class="card-head"><span class="path">ui/static/recon.html</span><span class="secs">placeholder</span></div>
+    <div class="recon-empty">
+      <div class="recon-mark" aria-hidden="true"></div>
+      <div>
+        <div class="recon-title">The 3D reconstruction view goes here.</div>
+        <p class="muted">Edit <code>ui/static/recon.html</code>. The page already has the shared header, tabs and dark theme;
+          the sim and real pages are in <code>ui/static/index.html</code> + <code>app.js</code>.</p>
+        <p class="muted">Material in the repo to start from: <code>tooling/outputs/mujoco/</code> (SAM 3D meshes),
+          <code>tooling/outputs/3d stray scanner capture/</code> (table rebuild), <code>tooling/captures/</code> (RGB-D frames).</p>
+      </div>
+    </div>
+  </section>
+</div>
+<style>
+  .recon-empty { display: flex; gap: 22px; align-items: center; padding: 48px 32px; min-height: 360px }
+  .recon-mark { width: 84px; height: 84px; flex: none; border-radius: 18px; border: 2px dashed #3a434c;
+    background: repeating-linear-gradient(45deg, transparent 0 10px, rgba(91, 155, 234, .08) 10px 20px) }
+  .recon-title { font: 600 18px var(--mono); margin-bottom: 6px }
+  .recon-empty p { margin: 6px 0; max-width: 80ch }
+  code { font: 12.5px var(--mono); background: var(--card-head); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; color: var(--text) }
+</style>
+</body>
+</html>

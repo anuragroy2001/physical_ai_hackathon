@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Policy Run Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="page">
+  <nav class="tabs" aria-label="Pages">
+    <a href="/sim" data-page="sim">Sim</a><a href="/real" data-page="real">Real</a><a href="/recon" data-page="recon">3D reconstruction</a>
+  </nav>
+  <header class="task">
+    <span class="task-tag">TASK</span>
+    <h1 id="task">waiting for a run…</h1>
+    <span id="pill" class="pill idle">idle</span>
+  </header>
+  <p class="logline"><span class="tri">▸</span> <span id="logline">no run yet: start one with ui/gap_watch.py</span></p>
+
+  <main class="cols">
+    <section class="card" id="rollout" aria-label="Rollout">
+      <div class="card-head" id="now-head"></div>
+      <div class="view video-wrap" id="real-view"><video id="real-video" controls playsinline muted hidden></video><img id="live-img" alt="live camera"><div class="inset" id="inset"></div></div>
+      <pre class="real-help" id="real-help" hidden></pre>
+      <div class="foot" id="now-foot"></div>
+      <div class="cams" id="cams"></div>
+      <dl class="kv" id="kv"></dl>
+      <div class="station muted" id="station"></div>
+    </section>
+
+    <section class="card graph-card" aria-label="Policy graph">
+      <div class="card-head">
+        <span class="path" id="graph-path">policy graph</span>
+        <button class="btn" id="replay" type="button">↻ replay</button>
+      </div>
+      <div id="flow" class="flow"><div id="flow-inner" class="flow-inner"><svg id="edges" class="edges"></svg><div id="blocks" class="blocks"></div></div></div>
+      <div class="legend">
+        <span><i class="sw perceive"></i>perception</span><span><i class="sw act"></i>action</span>
+        <span><i class="ln good"></i>success route</span><span><i class="ln bad"></i>failure route</span>
+        <span class="right">thick = taken · glow = running now</span>
+      </div>
+    </section>
+  </main>
+  <p class="caption">One graph written by Gemini before the run, walked by a local executor: SAM 3 finds the bowl and the tissues in the wrist camera,
+    visual servoing lines the gripper up. Failure routes loop back to look again; the run ends at a <span class="g">success</span> or <span class="r">failure</span> node.</p>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>
