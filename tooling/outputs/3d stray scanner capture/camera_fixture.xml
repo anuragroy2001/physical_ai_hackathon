@@ -1,0 +1,23 @@
+<mujocoinclude>
+  <!-- Camera fixture: mini tripod + Orbbec Gemini 336L, static. Body origin = tripod hub projected onto
+       the table top. Camera "fixture_cam" is the colour optical centre (1280x720, fovy 60.9 deg),
+       looking along the bar's facing direction, 23.5 deg below horizontal. -->
+  <body name="camera_fixture" pos="-0.2250 0.0280 0.7270">
+    <geom name="fixture_head" type="sphere" size="0.016" pos="0.0000 0.0000 0.1300" rgba="0.08 0.08 0.08 1"/>
+    <geom name="fixture_mount" type="capsule" size="0.008" fromto="0.0000 0.0000 0.1300 0.0360 -0.0050 0.1575" rgba="0.08 0.08 0.08 1"/>
+      <geom name="fixture_leg0" type="capsule" size="0.007" fromto="0.0000 0.0000 0.1300 -0.1100 0.0270 0.0080" rgba="0.08 0.08 0.08 1"/>
+      <geom name="fixture_foot0" type="sphere" size="0.009" pos="-0.1100 0.0270 0.0090" rgba="0.08 0.08 0.08 1"/>
+      <geom name="fixture_leg1" type="capsule" size="0.007" fromto="0.0000 0.0000 0.1300 0.0316 -0.1088 0.0080" rgba="0.08 0.08 0.08 1"/>
+      <geom name="fixture_foot1" type="sphere" size="0.009" pos="0.0316 -0.1088 0.0090" rgba="0.08 0.08 0.08 1"/>
+      <geom name="fixture_leg2" type="capsule" size="0.007" fromto="0.0000 0.0000 0.1300 0.0784 0.0818 0.0080" rgba="0.08 0.08 0.08 1"/>
+      <geom name="fixture_foot2" type="sphere" size="0.009" pos="0.0784 0.0818 0.0090" rgba="0.08 0.08 0.08 1"/>
+    <body name="orbbec" pos="0.0360 -0.0050 0.1708" quat="0.9789 0.0043 0.2032 -0.0208">
+      <!-- Bar frame: +X = facing direction, +Y = along the bar, +Z = top of the camera. -->
+      <geom name="orbbec_body" type="box" size="0.0135 0.0620 0.0145" rgba="0.1 0.1 0.1 1"/>
+      <geom name="orbbec_lens" type="cylinder" size="0.006 0.001" pos="0.0135 0 0" quat="0.7071 0 0.7071 0"
+        rgba="0.25 0.35 0.5 1" contype="0" conaffinity="0"/>
+      <camera name="fixture_cam" pos="0.0120 0 0" xyaxes="0 -1 0 0 0 1" fovy="60.92"
+        resolution="1280 720"/>
+    </body>
+  </body>
+</mujocoinclude>
