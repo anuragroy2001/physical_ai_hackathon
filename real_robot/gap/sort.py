@@ -73,8 +73,8 @@ class ItemType:
     prompt: str
     category: Category
     grasp_height: float | None = None  # metres; None uses the default
-    # A soft item (tissue) squashes flat, so a closed jaw cannot tell held from missed;
-    # carry it to the bin anyway and let verify_sorted judge.
+    # A soft or thin item (tissue, pen) leaves the closed jaw reading empty, so it
+    # cannot tell held from missed; carry it to the bin anyway and let the next look judge.
     soft: bool = False
     # Shift added to the camera's position when grasping, (forward, left) metres: a
     # tall item's visible top and side pull its centre off its footprint.
@@ -602,6 +602,9 @@ async def pick_item(context: SortContext, params: PickParams) -> SkillResult:
         )
     if not held:
         context.queue.clear()
+        # Let go here, above the item's spot: a thin item can be held with the jaw
+        # reading closed, and must not be carried back to the rest pose.
+        require(await context.moving_arm.set_gripper(1.0), "Open after a miss")
         return SkillResult("missed", f"jaw closed to {opening:.2f}: nothing held (attempt {context.attempts}){note}")
     return SkillResult("holding", f"holding the {item.label} (jaw at {opening:.2f}){note}")
 
