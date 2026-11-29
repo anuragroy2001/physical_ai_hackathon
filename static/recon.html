@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Reconstruction</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="static/style.css">
+<link rel="stylesheet" href="static/recon.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="page">
+  <nav class="tabs" aria-label="Pages">
+    <a href="index.html">Sim</a><a href="real.html">Real</a><a href="recon.html" class="on">3D reconstruction</a>
+  </nav>
+
+  <header class="task">
+    <span class="task-tag">REAL→SIM</span>
+    <h1>Digitise the table before the robot touches it</h1>
+  </header>
+
+  <!-- the whole story in one line -->
+  <ol class="flow-strip" aria-label="Pipeline">
+    <li data-go="scene"><b>iPhone LiDAR</b><span>Stray Scanner</span></li>
+    <li data-go="scene"><b>3D scene</b><span>6 scans fused</span></li>
+    <li data-go="assets"><b>SAM 3</b><span>text prompt → mask</span></li>
+    <li data-go="assets"><b>SAM 3D</b><span>mask + depth → mesh</span></li>
+    <li data-go="assets"><b>MuJoCo asset</b><span>to the sim team</span></li>
+    <li class="end"><b>Sim → Real</b><span>policy + harness</span></li>
+  </ol>
+
+  <!-- 1. scene reconstruction -->
+  <section class="stage" id="scene">
+    <h2><span class="num">1</span>Scene: scan the real table, rebuild it in 3D</h2>
+    <div class="scene-grid">
+      <figure class="card media">
+        <div class="card-head"><span class="path"><b>iPhone LiDAR scan</b></span>
+          <span class="seg" id="vid-seg"><button class="on" data-v="depth">depth</button><button data-v="rgb">rgb</button></span></div>
+        <div class="vid"><video id="scan-video" src="static/recon/scan_depth.mp4" autoplay muted loop playsinline onloadedmetadata="this.playbackRate = 2"></video></div>
+      </figure>
+      <span class="arrow" aria-hidden="true">→</span>
+      <figure class="card media">
+        <div class="card-head"><span class="path"><b>Fused 3D scene</b> · drag to orbit</span>
+          <span class="seg" id="scene-seg"><button class="on" data-s="table_latest">4 scans</button><button data-s="table_all">all 6</button></span></div>
+        <div class="viewer" id="scene-view"><div class="loading">loading scene…</div></div>
+      </figure>
+    </div>
+    <ul class="facts">
+      <li><b>6</b> scans fused (TSDF)</li>
+      <li><b>0.09°</b> table flatness</li>
+      <li><b>same frame</b> as the MuJoCo table</li>
+    </ul>
+  </section>
+
+  <!-- 2. object assets -->
+  <section class="stage" id="assets">
+    <h2><span class="num">2</span>Objects: prompt, segment, mesh, simulate</h2>
+    <div class="objs" id="objs">
+      <button data-o="wooden_cube" class="on">wooden cube</button>
+      <button data-o="plastic_bowl">plastic bowl</button>
+      <button data-o="metal_bowl">metal bowl</button>
+      <button data-o="tissue_ball">tissue ball</button>
+    </div>
+    <figure class="card panel">
+      <div class="card-head"><span class="path"><b>Orbbec RGB-D → SAM 3</b> · prompt <q id="prompt">wooden cube</q></span>
+        <span class="secs" id="panel-note"></span></div>
+      <div class="panel-img" id="panel"></div>
+    </figure>
+    <div class="asset-grid">
+      <figure class="card media">
+        <div class="card-head"><span class="path"><b>SAM 3D mesh</b> · drag to orbit</span><span class="secs" id="mesh-note"></span></div>
+        <div class="viewer small" id="mesh-view"><div class="loading">loading mesh…</div></div>
+      </figure>
+      <span class="arrow" aria-hidden="true">→</span>
+      <figure class="card media">
+        <div class="card-head"><span class="path"><b>MuJoCo asset</b></span><span class="secs">freejoint · convex collision</span></div>
+        <div class="mj">
+          <dl class="stats" id="stats"></dl>
+          <pre class="xml" id="xml"></pre>
+        </div>
+      </figure>
+    </div>
+  </section>
+</div>
+
+<script type="module" src="static/recon.js"></script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+[{"id": "sort-20261129-155237", "label": "Tidy the table: put the useful things in the useful bin and the rubbish in the rubbish bin.", "start": "2026-11-29 15:52:37", "duration_s": 141.8, "result": {"status": "success", "reason": "All items on the table have been sorted.", "steps": 16}, "timing": "approximate", "cameras": ["recording"], "final_score": null, "featured": null}]
